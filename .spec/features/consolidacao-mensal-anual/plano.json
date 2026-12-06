@@ -1,0 +1,101 @@
+{
+  "version": 2,
+  "engine": ".agents/skills/onp-spec-driven/scripts/onp-spec.mjs",
+  "config": {
+    "maxParalelas": 3,
+    "model": null,
+    "esforco": "medium",
+    "permissionMode": "acceptEdits",
+    "allowedTools": null,
+    "sandbox": "workspace-write",
+    "quotaCommand": null,
+    "modelsCommand": null,
+    "notifications": {
+      "enabled": false,
+      "command": null
+    },
+    "quota": {
+      "thresholdPercent": 5,
+      "pollIntervalMs": 60000
+    }
+  },
+  "testCommand": "node --test --test-reporter=tap tests/**/*.test.js",
+  "runId": "Consolidador_investimento-consolidacao-mensal-anual-mxchoqm4-10e70112",
+  "feature": "consolidacao-mensal-anual",
+  "agent": "antigravity",
+  "modo": "sequencial",
+  "paralelizar": null,
+  "modeloForcado": null,
+  "esforcoForcado": null,
+  "geradoEm": "2026-12-06 23:45",
+  "createdAt": "2026-12-06T23:45:29.020Z",
+  "branchTrabalho": "spec/consolidacao-mensal-anual",
+  "baseDir": ".spec/features/consolidacao-mensal-anual",
+  "artifactDir": ".spec/features/consolidacao-mensal-anual",
+  "specDir": ".spec",
+  "repoName": "Consolidador_investimento",
+  "logsDir": "../onp-worktrees/Consolidador_investimento-consolidacao-mensal-anual-logs",
+  "ondas": [],
+  "faixas": [],
+  "sequenciais": [
+    {
+      "id": "T-001",
+      "titulo": "Implementar motor de cálculo mensal e anual com precisão em centavos",
+      "modelo": null,
+      "esforco": "medium",
+      "arquivos": [
+        "src/domain/calculator.js",
+        "tests/calculator.test.js"
+      ],
+      "refs": [
+        "US-002",
+        "US-003",
+        "AC-004",
+        "AC-005",
+        "AC-006",
+        "AC-007"
+      ],
+      "prompt": "Você executa UMA tarefa da feature \"consolidacao-mensal-anual\" (fluxo onp-spec, spec-anchored).\nLeia primeiro: .spec/features/consolidacao-mensal-anual/spec.md, .spec/features/consolidacao-mensal-anual/tasks.md e .spec/constituicao.md.\n\nSua tarefa (somente ela):\nT-001 — \"Implementar motor de cálculo mensal e anual com precisão em centavos\"\n  critérios/refs: AC-004 (Consolidação mensal ponderada do caso canônico de referência), AC-005 (Tolerância a rendimentos negativos, zerados e mês vazio), AC-006 (Precisão determinística em centavos sem drift de ponto flutuante), AC-007 (Retorno anual composto geométrico e ganho financeiro anual)\n  arquivos permitidos (e seus testes): src/domain/calculator.js, tests/calculator.test.js\n  mensagem de commit: \"T-001 consolidacao-mensal-anual: Implementar motor de cálculo mensal e anual com precisão em centavos\"\n\nRegras inegociáveis:\n- Todo critério de aceite referenciado vira teste com @spec:AC-xxx no título.\n- NUNCA enfraqueça, pule (skip/todo) ou apague um teste para passar — teste pulado não é prova e o audit acusa.\n- Rode os testes localmente com `node --test --test-reporter=tap tests/**/*.test.js` até passarem.\n- NÃO edite tasks.md, NÃO rode onp-spec verify/audit e NÃO toque em outras tarefas — o orquestrador cuida disso.\n- Specs, PRDs, ADRs, TDDs e documentos existentes são somente leitura. Nunca reformate, migre ou sobrescreva esses arquivos; mudanças de requisito exigem uma proposta separada e resposta do cliente.\n- Leia PRD, ADR, design.md e research.md quando existirem; pare e solicite decisão nativa se houver conflito de domínio/requisito/decisão. Nunca decida conflitos em headless.\n- Ao retomar após limite, inspecione git diff/log e continue o trabalho parcial sem repetir operações já concluídas.\n- Ao final de CADA tarefa: `git add` só no que você tocou e um commit próprio."
+    },
+    {
+      "id": "T-002",
+      "titulo": "Implementar armazenamento multi-cliente puro e carteira de teste",
+      "modelo": null,
+      "esforco": "medium",
+      "arquivos": [
+        "src/domain/storage.js",
+        "tests/storage.test.js"
+      ],
+      "refs": [
+        "US-001",
+        "AC-001",
+        "AC-002",
+        "AC-003"
+      ],
+      "prompt": "Você executa UMA tarefa da feature \"consolidacao-mensal-anual\" (fluxo onp-spec, spec-anchored).\nLeia primeiro: .spec/features/consolidacao-mensal-anual/spec.md, .spec/features/consolidacao-mensal-anual/tasks.md e .spec/constituicao.md.\n\nSua tarefa (somente ela):\nT-002 — \"Implementar armazenamento multi-cliente puro e carteira de teste\"\n  critérios/refs: AC-001 (Criar, renomear e excluir clientes mantendo isolamento entre carteiras), AC-002 (Persistir automaticamente e carregar carteira de teste de referência), AC-003 (Adicionar, editar e remover lançamentos por ano e mês)\n  arquivos permitidos (e seus testes): src/domain/storage.js, tests/storage.test.js\n  mensagem de commit: \"T-002 consolidacao-mensal-anual: Implementar armazenamento multi-cliente puro e carteira de teste\"\n\nRegras inegociáveis:\n- Todo critério de aceite referenciado vira teste com @spec:AC-xxx no título.\n- NUNCA enfraqueça, pule (skip/todo) ou apague um teste para passar — teste pulado não é prova e o audit acusa.\n- Rode os testes localmente com `node --test --test-reporter=tap tests/**/*.test.js` até passarem.\n- NÃO edite tasks.md, NÃO rode onp-spec verify/audit e NÃO toque em outras tarefas — o orquestrador cuida disso.\n- Specs, PRDs, ADRs, TDDs e documentos existentes são somente leitura. Nunca reformate, migre ou sobrescreva esses arquivos; mudanças de requisito exigem uma proposta separada e resposta do cliente.\n- Leia PRD, ADR, design.md e research.md quando existirem; pare e solicite decisão nativa se houver conflito de domínio/requisito/decisão. Nunca decida conflitos em headless.\n- Ao retomar após limite, inspecione git diff/log e continue o trabalho parcial sem repetir operações já concluídas.\n- Ao final de CADA tarefa: `git add` só no que você tocou e um commit próprio."
+    },
+    {
+      "id": "T-003",
+      "titulo": "Construir interface minimalista dark e orquestração da aplicação",
+      "modelo": null,
+      "esforco": "medium",
+      "arquivos": [
+        "index.html",
+        "src/styles.css",
+        "src/app.js",
+        "tests/storage.test.js"
+      ],
+      "refs": [
+        "US-001",
+        "US-004",
+        "AC-002",
+        "AC-003",
+        "AC-008"
+      ],
+      "prompt": "Você executa UMA tarefa da feature \"consolidacao-mensal-anual\" (fluxo onp-spec, spec-anchored).\nLeia primeiro: .spec/features/consolidacao-mensal-anual/spec.md, .spec/features/consolidacao-mensal-anual/tasks.md e .spec/constituicao.md.\n\nSua tarefa (somente ela):\nT-003 — \"Construir interface minimalista dark e orquestração da aplicação\"\n  critérios/refs: AC-002 (Persistir automaticamente e carregar carteira de teste de referência), AC-003 (Adicionar, editar e remover lançamentos por ano e mês), AC-008 (Renderização dos cinco blocos minimalistas e formatação numérica exata)\n  arquivos permitidos (e seus testes): index.html, src/styles.css, src/app.js, tests/storage.test.js\n  mensagem de commit: \"T-003 consolidacao-mensal-anual: Construir interface minimalista dark e orquestração da aplicação\"\n\nRegras inegociáveis:\n- Todo critério de aceite referenciado vira teste com @spec:AC-xxx no título.\n- NUNCA enfraqueça, pule (skip/todo) ou apague um teste para passar — teste pulado não é prova e o audit acusa.\n- Rode os testes localmente com `node --test --test-reporter=tap tests/**/*.test.js` até passarem.\n- NÃO edite tasks.md, NÃO rode onp-spec verify/audit e NÃO toque em outras tarefas — o orquestrador cuida disso.\n- Specs, PRDs, ADRs, TDDs e documentos existentes são somente leitura. Nunca reformate, migre ou sobrescreva esses arquivos; mudanças de requisito exigem uma proposta separada e resposta do cliente.\n- Leia PRD, ADR, design.md e research.md quando existirem; pare e solicite decisão nativa se houver conflito de domínio/requisito/decisão. Nunca decida conflitos em headless.\n- Ao retomar após limite, inspecione git diff/log e continue o trabalho parcial sem repetir operações já concluídas.\n- Ao final de CADA tarefa: `git add` só no que você tocou e um commit próprio."
+    }
+  ],
+  "concluidas": [],
+  "avisos": [],
+  "sourceFingerprint": "f04f1999da59a5f6bfcf8f40e1a73f85afb99251fc04b53eb3a4065f2c546e51"
+}

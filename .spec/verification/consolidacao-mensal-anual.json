@@ -1,0 +1,57 @@
+{
+  "feature": "consolidacao-mensal-anual",
+  "timestamp": "2026-12-06T23:47:19.097Z",
+  "gitRev": null,
+  "command": "node --test --test-reporter=tap tests/**/*.test.js",
+  "reporter": "tap",
+  "exitCode": 0,
+  "testsParsed": 8,
+  "results": {
+    "AC-001": {
+      "status": "pass",
+      "testName": "@spec:AC-001 Criar, renomear e excluir clientes mantendo isolamento estrito entre carteiras",
+      "method": "tap"
+    },
+    "AC-002": {
+      "status": "pass",
+      "testName": "@spec:AC-002 Persistência automática no adaptador de armazenamento e carteira de teste canônica",
+      "method": "tap"
+    },
+    "AC-003": {
+      "status": "pass",
+      "testName": "@spec:AC-003 Adicionar, editar e remover lançamentos por ano e mês com sinalização de meses preenchidos",
+      "method": "tap"
+    },
+    "AC-004": {
+      "status": "pass",
+      "testName": "@spec:AC-004 @principle:P-003 Caso canônico XP/Bradesco/Itaú/BTG consolida patrimônio, ganho, pesos e rendimento ponderado",
+      "method": "tap"
+    },
+    "AC-005": {
+      "status": "pass",
+      "testName": "@spec:AC-005 Rendimento negativo, rendimento zero e mês vazio retornam valores válidos sem NaN ou Infinity",
+      "method": "tap"
+    },
+    "AC-006": {
+      "status": "pass",
+      "testName": "@spec:AC-006 @principle:P-003 Precisão em centavos elimina drift de ponto flutuante (0.1 + 0.2)",
+      "method": "tap"
+    },
+    "AC-007": {
+      "status": "pass",
+      "testName": "@spec:AC-007 @principle:P-003 Consolidação anual usa composição geométrica apenas nos meses com lançamentos",
+      "method": "tap"
+    },
+    "AC-008": {
+      "status": "pass",
+      "testName": "@spec:AC-008 Formatação pt-BR em 2 e 4 casas decimais e estrutura minimalista dark em HTML/CSS",
+      "method": "tap"
+    }
+  },
+  "principles": {
+    "P-003": {
+      "status": "pass",
+      "testName": "@spec:AC-004 @principle:P-003 Caso canônico XP/Bradesco/Itaú/BTG consolida patrimônio, ganho, pesos e rendimento ponderado"
+    }
+  }
+}
