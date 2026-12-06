@@ -1,0 +1,10 @@
+{
+  "testCommand": "node --test --test-reporter=tap tests/**/*.test.js",
+  "reporter": "tap",
+  "testGlobs": [
+    "tests/**/*.test.js"
+  ],
+  "srcGlobs": [
+    "src/**/*.js"
+  ]
+}
