@@ -1,7 +1,7 @@
 {
   "feature": "consolidacao-mensal-anual",
-  "timestamp": "2026-12-06T23:47:19.097Z",
-  "gitRev": null,
+  "timestamp": "2026-12-06T23:48:26.015Z",
+  "gitRev": "585980b",
   "command": "node --test --test-reporter=tap tests/**/*.test.js",
   "reporter": "tap",
   "exitCode": 0,
