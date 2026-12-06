@@ -67,6 +67,149 @@ export function parseLocaleNumber(raw) {
   return Number.isFinite(parsed) ? parsed : NaN;
 }
 
+function addThousandsDots(digits) {
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+export function maskNumericInput(raw, { allowNegative = false, maxDecimals = 2 } = {}) {
+  const str = String(raw ?? '');
+  if (!str) return '';
+
+  const isNegative = allowNegative && str.trimStart().startsWith('-');
+  const withoutDots = str.replace(/\./g, '');
+  const commaIdx = withoutDots.indexOf(',');
+
+  let intDigits = '';
+  let decDigits = '';
+  const hasComma = commaIdx !== -1;
+
+  if (hasComma) {
+    intDigits = withoutDots.slice(0, commaIdx).replace(/\D/g, '');
+    decDigits = withoutDots.slice(commaIdx + 1).replace(/\D/g, '').slice(0, maxDecimals);
+  } else {
+    intDigits = withoutDots.replace(/\D/g, '');
+  }
+
+  if (!intDigits && !hasComma) {
+    return isNegative ? '-' : '';
+  }
+
+  const normalizedInt = intDigits.replace(/^0+(?=\d)/, '') || '0';
+  const formattedInt = addThousandsDots(normalizedInt);
+  const sign = isNegative ? '-' : '';
+
+  return hasComma ? `${sign}${formattedInt},${decDigits}` : `${sign}${formattedInt}`;
+}
+
+export function finalizeNumericMask(
+  raw,
+  { allowNegative = false, minDecimals = 2, maxDecimals = 2 } = {}
+) {
+  const masked = maskNumericInput(raw, { allowNegative, maxDecimals });
+  if (!masked || masked === '-') return '';
+
+  const sign = masked.startsWith('-') ? '-' : '';
+  const unsigned = sign ? masked.slice(1) : masked;
+  const [intPart, decPart = ''] = unsigned.split(',');
+  const paddedDec = decPart.padEnd(minDecimals, '0').slice(0, maxDecimals);
+
+  return paddedDec.length > 0 ? `${sign}${intPart},${paddedDec}` : `${sign}${intPart}`;
+}
+
+export function formatNumberForInput(
+  value,
+  { allowNegative = false, minDecimals = 2, maxDecimals = 2 } = {}
+) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return '';
+  const safe = Object.is(num, -0) ? 0 : num;
+  const fixed = safe.toFixed(maxDecimals);
+  const [intRaw, decRaw = ''] = fixed.split('.');
+  const trimmedDec = decRaw.replace(/0+$/, '');
+  const dec =
+    trimmedDec.length >= minDecimals
+      ? trimmedDec
+      : decRaw.slice(0, minDecimals);
+  return finalizeNumericMask(`${intRaw.replace('-', '')},${dec}`, {
+    allowNegative,
+    minDecimals,
+    maxDecimals
+  }).replace(/^/, safe < 0 && allowNegative ? '-' : '');
+}
+
+function attachNumericMask(input, options) {
+  function countSigCharsBeforeCaret(text, caretPos) {
+    let count = 0;
+    for (let i = 0; i < Math.min(caretPos, text.length); i += 1) {
+      if (/[\d,-]/.test(text[i])) count += 1;
+    }
+    return count;
+  }
+
+  function findCaretForSigCount(text, targetCount) {
+    if (targetCount <= 0) {
+      return text.startsWith('-') ? 1 : 0;
+    }
+    let seen = 0;
+    for (let i = 0; i < text.length; i += 1) {
+      if (/[\d,-]/.test(text[i])) {
+        seen += 1;
+        if (seen === targetCount) {
+          return i + 1;
+        }
+      }
+    }
+    return text.length;
+  }
+
+  input.addEventListener('keydown', (event) => {
+    if (event.key !== 'Backspace') return;
+    const pos = input.selectionStart;
+    if (pos === null || pos !== input.selectionEnd || pos === 0) return;
+    if (input.value[pos - 1] === '.') {
+      event.preventDefault();
+      const nextRaw = input.value.slice(0, pos - 2) + input.value.slice(pos);
+      const sigBefore = countSigCharsBeforeCaret(input.value, pos - 2);
+      const formatted = maskNumericInput(nextRaw, options);
+      input.value = formatted;
+      const nextPos = findCaretForSigCount(formatted, sigBefore);
+      input.setSelectionRange(nextPos, nextPos);
+    }
+  });
+
+  input.addEventListener('input', () => {
+    const caret = input.selectionStart ?? input.value.length;
+    const sigBefore = countSigCharsBeforeCaret(input.value, caret);
+    const formatted = maskNumericInput(input.value, options);
+    if (formatted !== input.value) {
+      input.value = formatted;
+      const nextPos = findCaretForSigCount(formatted, sigBefore);
+      input.setSelectionRange(nextPos, nextPos);
+    }
+  });
+
+  input.addEventListener('paste', (event) => {
+    const text = event.clipboardData?.getData('text');
+    if (!text) return;
+    const trimmed = text.trim();
+    if (!trimmed.includes(',') && /^-?\d+\.\d{1,4}$/.test(trimmed)) {
+      const afterDot = trimmed.split('.')[1];
+      if (afterDot.length !== 3) {
+        event.preventDefault();
+        const normalized = trimmed.replace('.', ',');
+        input.value = maskNumericInput(normalized, options);
+      }
+    }
+  });
+
+  input.addEventListener('blur', () => {
+    const finalized = finalizeNumericMask(input.value, options);
+    if (finalized !== input.value) {
+      input.value = finalized;
+    }
+  });
+}
+
 function getSignClass(value) {
   if (value > 0) return 'is-positive';
   if (value < 0) return 'is-negative';
@@ -210,7 +353,19 @@ export function initApp() {
       btn.addEventListener('click', () => {
         selectedMonth = m;
         resetEntryForm();
-        render();
+        attachNumericMask(entrySaldo, {
+    allowNegative: false,
+    minDecimals: 2,
+    maxDecimals: 2
+  });
+
+  attachNumericMask(entryRendimento, {
+    allowNegative: true,
+    minDecimals: 2,
+    maxDecimals: 4
+  });
+
+  render();
       });
       monthNav.appendChild(btn);
     }
@@ -273,8 +428,16 @@ export function initApp() {
       editBtn.addEventListener('click', () => {
         editingEntryId = item.id;
         entryInstituicao.value = item.instituicao;
-        entrySaldo.value = String(item.saldoInicial);
-        entryRendimento.value = String(item.rendimentoPct);
+        entrySaldo.value = formatNumberForInput(item.saldoInicial, {
+          allowNegative: false,
+          minDecimals: 2,
+          maxDecimals: 2
+        });
+        entryRendimento.value = formatNumberForInput(item.rendimentoPct, {
+          allowNegative: true,
+          minDecimals: 2,
+          maxDecimals: 4
+        });
         entrySubmitBtn.textContent = 'Salvar';
         entryCancelBtn.classList.remove('is-hidden');
         showFormError('');
@@ -290,7 +453,19 @@ export function initApp() {
           resetEntryForm();
         }
         store.removeEntry(selectedYear, selectedMonth, item.id);
-        render();
+        attachNumericMask(entrySaldo, {
+    allowNegative: false,
+    minDecimals: 2,
+    maxDecimals: 2
+  });
+
+  attachNumericMask(entryRendimento, {
+    allowNegative: true,
+    minDecimals: 2,
+    maxDecimals: 4
+  });
+
+  render();
       });
 
       actionsWrap.appendChild(editBtn);
@@ -362,7 +537,19 @@ export function initApp() {
       tr.addEventListener('click', () => {
         selectedMonth = row.mes;
         resetEntryForm();
-        render();
+        attachNumericMask(entrySaldo, {
+    allowNegative: false,
+    minDecimals: 2,
+    maxDecimals: 2
+  });
+
+  attachNumericMask(entryRendimento, {
+    allowNegative: true,
+    minDecimals: 2,
+    maxDecimals: 4
+  });
+
+  render();
       });
 
       annualTbody.appendChild(tr);
@@ -382,13 +569,37 @@ export function initApp() {
     store.selectClient(event.target.value);
     closeClientEditor();
     resetEntryForm();
-    render();
+    attachNumericMask(entrySaldo, {
+    allowNegative: false,
+    minDecimals: 2,
+    maxDecimals: 2
+  });
+
+  attachNumericMask(entryRendimento, {
+    allowNegative: true,
+    minDecimals: 2,
+    maxDecimals: 4
+  });
+
+  render();
   });
 
   yearSelect.addEventListener('change', (event) => {
     selectedYear = Number(event.target.value);
     resetEntryForm();
-    render();
+    attachNumericMask(entrySaldo, {
+    allowNegative: false,
+    minDecimals: 2,
+    maxDecimals: 2
+  });
+
+  attachNumericMask(entryRendimento, {
+    allowNegative: true,
+    minDecimals: 2,
+    maxDecimals: 4
+  });
+
+  render();
   });
 
   newClientBtn.addEventListener('click', () => openClientEditor('create'));
@@ -409,7 +620,19 @@ export function initApp() {
     }
     closeClientEditor();
     resetEntryForm();
-    render();
+    attachNumericMask(entrySaldo, {
+    allowNegative: false,
+    minDecimals: 2,
+    maxDecimals: 2
+  });
+
+  attachNumericMask(entryRendimento, {
+    allowNegative: true,
+    minDecimals: 2,
+    maxDecimals: 4
+  });
+
+  render();
   });
 
   deleteClientBtn.addEventListener('click', () => {
@@ -418,14 +641,38 @@ export function initApp() {
     store.deleteClient(active.id);
     closeClientEditor();
     resetEntryForm();
-    render();
+    attachNumericMask(entrySaldo, {
+    allowNegative: false,
+    minDecimals: 2,
+    maxDecimals: 2
+  });
+
+  attachNumericMask(entryRendimento, {
+    allowNegative: true,
+    minDecimals: 2,
+    maxDecimals: 4
+  });
+
+  render();
   });
 
   loadSampleBtn.addEventListener('click', () => {
     store.loadSamplePortfolio(selectedYear, selectedMonth);
     closeClientEditor();
     resetEntryForm();
-    render();
+    attachNumericMask(entrySaldo, {
+    allowNegative: false,
+    minDecimals: 2,
+    maxDecimals: 2
+  });
+
+  attachNumericMask(entryRendimento, {
+    allowNegative: true,
+    minDecimals: 2,
+    maxDecimals: 4
+  });
+
+  render();
   });
 
   entryCancelBtn.addEventListener('click', resetEntryForm);
@@ -464,7 +711,31 @@ export function initApp() {
     }
 
     resetEntryForm();
-    render();
+    attachNumericMask(entrySaldo, {
+    allowNegative: false,
+    minDecimals: 2,
+    maxDecimals: 2
+  });
+
+  attachNumericMask(entryRendimento, {
+    allowNegative: true,
+    minDecimals: 2,
+    maxDecimals: 4
+  });
+
+  render();
+  });
+
+  attachNumericMask(entrySaldo, {
+    allowNegative: false,
+    minDecimals: 2,
+    maxDecimals: 2
+  });
+
+  attachNumericMask(entryRendimento, {
+    allowNegative: true,
+    minDecimals: 2,
+    maxDecimals: 4
   });
 
   render();

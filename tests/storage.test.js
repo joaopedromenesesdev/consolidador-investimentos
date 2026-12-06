@@ -3,7 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createPortfolioStore } from '../src/domain/storage.js';
-import { formatBRL, formatPercentPair } from '../src/app.js';
+import {
+  formatBRL,
+  formatPercentPair,
+  maskNumericInput,
+  finalizeNumericMask,
+  formatNumberForInput,
+  parseLocaleNumber
+} from '../src/app.js';
 
 function createMemoryStorage() {
   const map = new Map();
@@ -108,12 +115,23 @@ test('@spec:AC-008 Formatação pt-BR em 2 e 4 casas decimais e estrutura minima
   const html = fs.readFileSync(path.resolve('index.html'), 'utf8');
   const css = fs.readFileSync(path.resolve('src/styles.css'), 'utf8');
 
+  assert.match(html, /Ex\.: 3\.000\.000,00/);
   assert.match(html, /client-select/);
   assert.match(html, /load-sample-btn/);
   assert.match(html, /month-nav/);
   assert.match(html, /month-kpis/);
   assert.match(html, /entry-form/);
   assert.match(html, /annual-history/);
+
+  assert.equal(maskNumericInput('3000000', { maxDecimals: 2 }), '3.000.000');
+  assert.equal(maskNumericInput('3000000,567', { maxDecimals: 2 }), '3.000.000,56');
+  assert.equal(finalizeNumericMask('3.000.000', { minDecimals: 2, maxDecimals: 2 }), '3.000.000,00');
+  assert.equal(maskNumericInput('-0,80', { allowNegative: true, maxDecimals: 4 }), '-0,80');
+  assert.equal(finalizeNumericMask('-0,8', { allowNegative: true, minDecimals: 2, maxDecimals: 4 }), '-0,80');
+  assert.equal(formatNumberForInput(3_000_000, { minDecimals: 2, maxDecimals: 2 }), '3.000.000,00');
+  assert.equal(formatNumberForInput(-0.8, { allowNegative: true, minDecimals: 2, maxDecimals: 4 }), '-0,80');
+  assert.equal(parseLocaleNumber('3.000.000,00'), 3_000_000);
+  assert.equal(parseLocaleNumber('-0,80'), -0.8);
 
   assert.match(css, /#000000/);
   assert.match(css, /#222222/);
