@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Consolidador de Carteira por Instituição</title>
+  <link rel="stylesheet" href="./src/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 1. Barra Superior -->
+    <header class="top-bar">
+      <div class="top-bar-group">
+        <div class="brand">CONSOLIDADOR</div>
+        <label class="field-inline" for="client-select">
+          <span class="label-muted">Cliente</span>
+          <select id="client-select" aria-label="Selecionar cliente ou carteira"></select>
+        </label>
+        <div class="btn-group">
+          <button type="button" id="new-client-btn" class="btn">+ Novo</button>
+          <button type="button" id="rename-client-btn" class="btn">Renomear</button>
+          <button type="button" id="delete-client-btn" class="btn btn-danger">Excluir</button>
+        </div>
+      </div>
+
+      <div class="top-bar-group">
+        <label class="field-inline" for="year-select">
+          <span class="label-muted">Ano</span>
+          <select id="year-select" aria-label="Selecionar ano"></select>
+        </label>
+        <button type="button" id="load-sample-btn" class="btn btn-subtle">
+          Carregar carteira de teste (XP/Bradesco/Itaú/BTG)
+        </button>
+      </div>
+    </header>
+
+    <!-- Editor inline de cliente (evita dialogs nativos) -->
+    <form id="client-editor-form" class="client-editor is-hidden" autocomplete="off">
+      <span id="client-editor-label" class="label-muted">Novo cliente</span>
+      <input
+        id="client-editor-input"
+        type="text"
+        placeholder="Nome do cliente ou carteira"
+        required
+      />
+      <button type="submit" class="btn btn-primary">Salvar</button>
+      <button type="button" id="client-editor-cancel" class="btn">Cancelar</button>
+    </form>
+
+    <!-- 2. Navegador de 12 Meses -->
+    <nav id="month-nav" class="month-nav" aria-label="Navegação mensal"></nav>
+
+    <!-- 3. 4 Números Consolidados do Mês -->
+    <section id="month-kpis" class="kpi-grid" aria-label="Resumo consolidado do mês">
+      <article class="kpi-card">
+        <span class="kpi-label">Patrimônio Inicial</span>
+        <strong id="kpi-inicial" class="kpi-value mono">R$ 0,00</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Rendimento Consolidado</span>
+        <div class="kpi-rate-row mono">
+          <strong id="kpi-rendimento-2" class="kpi-value">0,00%</strong>
+          <span id="kpi-rendimento-4" class="kpi-exact">(0,0000%)</span>
+        </div>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Ganho no Mês</span>
+        <strong id="kpi-ganho" class="kpi-value mono">R$ 0,00</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Patrimônio Final</span>
+        <strong id="kpi-final" class="kpi-value mono">R$ 0,00</strong>
+      </article>
+    </section>
+
+    <!-- 4. Formulário Rápido + Tabela das Instituições do Mês -->
+    <section class="panel" aria-label="Lançamentos por instituição">
+      <div class="panel-header">
+        <h2 id="month-title" class="panel-title">Lançamentos</h2>
+        <span id="month-count" class="label-muted mono">0 instituições</span>
+      </div>
+
+      <form id="entry-form" class="entry-form" autocomplete="off">
+        <label class="field-stack">
+          <span class="label-muted">Instituição</span>
+          <input id="entry-instituicao" type="text" placeholder="Ex.: XP, BTG, Itaú" required />
+        </label>
+        <label class="field-stack">
+          <span class="label-muted">Saldo Inicial (R$)</span>
+          <input id="entry-saldo" type="text" inputmode="decimal" placeholder="Ex.: 3000000" required />
+        </label>
+        <label class="field-stack">
+          <span class="label-muted">Rendimento do Mês (%)</span>
+          <input id="entry-rendimento" type="text" inputmode="decimal" placeholder="Ex.: 1,15 ou -0,80" required />
+        </label>
+        <div class="entry-actions">
+          <button type="submit" id="entry-submit-btn" class="btn btn-primary">Adicionar</button>
+          <button type="button" id="entry-cancel-btn" class="btn is-hidden">Cancelar</button>
+        </div>
+      </form>
+      <p id="form-error" class="form-error is-hidden" role="alert"></p>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Instituição</th>
+              <th class="num">Peso (%)</th>
+              <th class="num">Saldo Inicial (R$)</th>
+              <th class="num">Rendimento (%)</th>
+              <th class="num">Ganho (R$)</th>
+              <th class="num">Saldo Final (R$)</th>
+              <th class="actions-col">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="entries-tbody"></tbody>
+          <tfoot id="entries-tfoot"></tfoot>
+        </table>
+      </div>
+    </section>
+
+    <!-- 5. Bloco Histórico Anual -->
+    <section id="annual-history" class="panel" aria-label="Histórico anual">
+      <div class="panel-header annual-header">
+        <div>
+          <h2 id="annual-title" class="panel-title">Histórico Anual</h2>
+          <span id="annual-months-count" class="label-muted mono">0 meses com lançamentos</span>
+        </div>
+        <div class="annual-summary">
+          <div class="annual-metric">
+            <span class="label-muted">Rendimento Anual Composto</span>
+            <div class="kpi-rate-row mono">
+              <strong id="annual-rendimento-2" class="annual-value">0,00%</strong>
+              <span id="annual-rendimento-4" class="kpi-exact">(0,0000%)</span>
+            </div>
+          </div>
+          <div class="annual-metric">
+            <span class="label-muted">Ganho Financeiro Anual</span>
+            <strong id="annual-ganho" class="annual-value mono">R$ 0,00</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Mês</th>
+              <th class="num">Patrimônio Inicial (R$)</th>
+              <th class="num">Rendimento (%)</th>
+              <th class="num">Ganho no Mês (R$)</th>
+              <th class="num">Patrimônio Final (R$)</th>
+            </tr>
+          </thead>
+          <tbody id="annual-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
