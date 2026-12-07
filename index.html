@@ -3,13 +3,25 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Consolidador de Carteira por Instituição e Fundo</title>
+  <title>Consolidador de Carteira — Glass-Box &amp; Benchmarks</title>
   <link rel="stylesheet" href="./src/styles.css" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- 1. Barra Superior (com seletor dropdown de Mês) -->
-    <header class="top-bar">
+    <!-- Cabeçalho exclusivo para modo impressão executiva (PDF) -->
+    <section class="print-only print-header" aria-hidden="true">
+      <div class="print-title-block">
+        <div class="print-eyebrow">RELATÓRIO EXECUTIVO DE CARTEIRA</div>
+        <h1 id="print-client-name">Carteira Principal</h1>
+      </div>
+      <div class="print-meta mono">
+        <div id="print-period">Janeiro 2026</div>
+        <div id="print-generated-at"></div>
+      </div>
+    </section>
+
+    <!-- 1. Barra Superior (Cliente, Ano, Mês dropdown, Demo, Backup e PDF) -->
+    <header class="top-bar no-print">
       <div class="top-bar-group">
         <div class="brand">CONSOLIDADOR</div>
         <label class="field-inline" for="client-select">
@@ -46,13 +58,23 @@
           </select>
         </label>
         <button type="button" id="load-sample-btn" class="btn btn-subtle">
-          Carregar carteira demo (Multi-Fundos / Bancos)
+          Carregar demo
+        </button>
+        <button type="button" id="backup-export-btn" class="btn btn-subtle">
+          Backup JSON
+        </button>
+        <label class="btn btn-subtle file-btn" for="backup-import-input">
+          Restaurar JSON
+          <input id="backup-import-input" type="file" accept=".json,application/json" class="sr-only" />
+        </label>
+        <button type="button" id="print-report-btn" class="btn btn-primary">
+          Gerar Relatório PDF
         </button>
       </div>
     </header>
 
-    <!-- Editor inline de cliente (evita dialogs nativos) -->
-    <form id="client-editor-form" class="client-editor is-hidden" autocomplete="off">
+    <!-- Editor inline de cliente -->
+    <form id="client-editor-form" class="client-editor is-hidden no-print" autocomplete="off">
       <span id="client-editor-label" class="label-muted">Novo cliente</span>
       <input
         id="client-editor-input"
@@ -64,78 +86,224 @@
       <button type="button" id="client-editor-cancel" class="btn">Cancelar</button>
     </form>
 
+    <!-- Barra discreta de Benchmarks e Parâmetros de Auditoria -->
+    <section id="benchmarks-bar" class="params-bar no-print" aria-label="Benchmarks e parâmetros">
+      <div class="params-group">
+        <span class="params-title">BENCHMARKS DO MÊS</span>
+        <label class="field-inline" for="benchmark-cdi">
+          <span class="label-muted">CDI (%)</span>
+          <input id="benchmark-cdi" type="text" inputmode="decimal" class="input-compact mono" />
+        </label>
+        <label class="field-inline" for="benchmark-ipca">
+          <span class="label-muted">IPCA (%)</span>
+          <input id="benchmark-ipca" type="text" inputmode="decimal" class="input-compact mono" />
+        </label>
+      </div>
+      <div class="params-group">
+        <label class="field-inline" for="grossup-ir-select">
+          <span class="label-muted">IR Gross-Up</span>
+          <select id="grossup-ir-select" aria-label="Alíquota de IR para Gross-Up">
+            <option value="15">15,0%</option>
+            <option value="17.5">17,5%</option>
+            <option value="20">20,0%</option>
+            <option value="22.5">22,5%</option>
+          </select>
+        </label>
+        <label class="field-inline" for="concentration-limit-input">
+          <span class="label-muted">Alerta Banco (&gt;%)</span>
+          <input id="concentration-limit-input" type="text" inputmode="decimal" class="input-compact mono" />
+        </label>
+      </div>
+    </section>
+
+    <p id="status-banner" class="status-banner is-hidden no-print" role="status"></p>
+
     <!-- 2. KPIs Consolidados do Mês -->
     <section id="month-kpis" class="kpi-grid" aria-label="Resumo consolidado do mês">
       <article class="kpi-card">
         <span class="kpi-label">Patrimônio Total</span>
         <strong id="kpi-patrimonio" class="kpi-value mono">R$ 0,00</strong>
+        <span id="kpi-movimentacao" class="kpi-sub mono">Mov. líquida: R$ 0,00</span>
       </article>
-      <article class="kpi-card">
-        <span class="kpi-label">Retorno Ponderado Consolidado</span>
+      <article class="kpi-card kpi-card-interactive" id="kpi-month-xray-toggle" tabindex="0" role="button" aria-expanded="false" aria-controls="xray-month-panel">
+        <div class="kpi-label-row">
+          <span class="kpi-label">Retorno Ponderado</span>
+          <span class="xray-pill no-print">Raio-X ▾</span>
+        </div>
         <div class="kpi-rate-row mono">
           <strong id="kpi-rendimento-2" class="kpi-value">0,00%</strong>
           <span id="kpi-rendimento-4" class="kpi-exact">(0,0000%)</span>
         </div>
+        <span id="kpi-contagem" class="kpi-sub mono">0 bancos · 0 fundos</span>
       </article>
       <article class="kpi-card">
-        <span class="kpi-label">Cobertura do Mês</span>
-        <strong id="kpi-contagem" class="kpi-value mono">0 bancos · 0 fundos</strong>
+        <span class="kpi-label">vs. CDI do Mês</span>
+        <strong id="kpi-pct-cdi" class="kpi-value mono">—</strong>
+        <span id="kpi-alpha-cdi" class="kpi-sub mono">Alpha: —</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Retorno Real (IPCA)</span>
+        <strong id="kpi-retorno-real" class="kpi-value mono">0,00%</strong>
+        <span id="kpi-bench-ref" class="kpi-sub mono">CDI 1,05% · IPCA 0,42%</span>
       </article>
     </section>
 
-    <!-- 3. Formulário de Fundo + Tabela de Lançamentos -->
+    <!-- Raio-X de Auditoria Inline (Mês) -->
+    <section id="xray-month-panel" class="panel xray-panel is-hidden no-print" aria-label="Memória de cálculo do mês">
+      <div class="panel-header">
+        <div>
+          <h3 class="panel-title">Raio-X de Auditoria — Memória de Cálculo Mensal</h3>
+          <span id="xray-month-formula" class="label-muted mono">Σ((Valor_i / PatrimônioTotal) × Retorno_i)</span>
+        </div>
+        <button type="button" id="xray-month-close" class="btn btn-sm">Fechar</button>
+      </div>
+      <div id="xray-month-body" class="xray-body mono"></div>
+    </section>
+
+    <!-- 3. Lançamentos por Instituição, Fundo e Classe -->
     <section class="panel" aria-label="Lançamentos por instituição e fundo">
       <div class="panel-header">
-        <h2 id="month-title" class="panel-title">Lançamentos</h2>
-        <span id="month-count" class="label-muted mono">0 fundos</span>
+        <div>
+          <h2 id="month-title" class="panel-title">Lançamentos</h2>
+          <span id="month-count" class="label-muted mono">0 fundos</span>
+        </div>
+        <div class="btn-group no-print">
+          <button type="button" id="clone-prev-btn" class="btn">Clonar mês anterior</button>
+          <button type="button" id="toggle-importer-btn" class="btn">Importar CSV / Excel</button>
+          <button type="button" id="sort-contrib-btn" class="btn">Ordenar: Contribuição</button>
+          <button type="button" id="export-csv-month-btn" class="btn btn-subtle">Exportar CSV</button>
+        </div>
       </div>
 
-      <form id="entry-form" class="entry-form" autocomplete="off">
-        <label class="field-stack">
-          <span class="label-muted">Instituição (Banco)</span>
-          <input
-            id="entry-instituicao"
-            type="text"
-            list="instituicoes-datalist"
-            placeholder="Ex.: Safra, BTG, Itaú, XP"
-            required
-          />
-          <datalist id="instituicoes-datalist"></datalist>
-        </label>
-        <label class="field-stack">
-          <span class="label-muted">Fundo</span>
-          <input
-            id="entry-fundo"
-            type="text"
-            placeholder="Ex.: Kinea Alpes, Safra Prev Soberano"
-            required
-          />
-        </label>
-        <label class="field-stack">
-          <span class="label-muted">Valor (R$)</span>
-          <input id="entry-valor" type="text" inputmode="decimal" placeholder="Ex.: 3.000.000,00" required />
-        </label>
-        <label class="field-stack">
-          <span class="label-muted">Retorno (%)</span>
-          <input id="entry-retorno" type="text" inputmode="decimal" placeholder="Ex.: 1,15 ou -0,80" required />
-        </label>
-        <div class="entry-actions">
-          <button type="submit" id="entry-submit-btn" class="btn btn-primary">Adicionar</button>
-          <button type="button" id="entry-cancel-btn" class="btn is-hidden">Cancelar</button>
+      <!-- Confirmação inline de sobrescrita ao clonar mês -->
+      <div id="clone-confirm-bar" class="inline-confirm is-hidden no-print">
+        <span id="clone-confirm-text" class="label-muted">Este mês já possui lançamentos. Deseja substituir pelos do último mês preenchido?</span>
+        <div class="btn-group">
+          <button type="button" id="clone-confirm-yes" class="btn btn-primary btn-sm">Substituir</button>
+          <button type="button" id="clone-confirm-no" class="btn btn-sm">Cancelar</button>
+        </div>
+      </div>
+
+      <!-- Importador Universal CSV / TSV Colapsável -->
+      <div id="importer-panel" class="importer-panel is-hidden no-print">
+        <div class="panel-header">
+          <div>
+            <strong class="importer-title">Importador Universal CSV / TSV (Cole do Excel ou Google Sheets)</strong>
+            <div class="label-muted">Formato: Instituição ; Fundo ; Classe ; Valor (R$) ; Retorno (%) [; Tributação ; Taxa Adm ; Liquidez ; Movimentação]</div>
+          </div>
+          <label class="btn btn-sm file-btn" for="csv-file-input">
+            Carregar arquivo .CSV
+            <input id="csv-file-input" type="file" accept=".csv,.tsv,.txt" class="sr-only" />
+          </label>
+        </div>
+        <textarea
+          id="importer-textarea"
+          rows="5"
+          class="mono"
+          placeholder="Safra	Kinea Alpes Prev	Previdência	1.500.000,00	1,15%&#10;Itaú	LCI 2028	Renda Fixa	500.000,00	0,85%"
+        ></textarea>
+        <div class="btn-group">
+          <button type="button" id="importer-preview-btn" class="btn">Pré-visualizar</button>
+          <button type="button" id="importer-confirm-btn" class="btn btn-primary" disabled>Gravar linhas válidas</button>
+          <button type="button" id="importer-close-btn" class="btn">Fechar</button>
+        </div>
+        <div id="importer-preview-box" class="importer-preview is-hidden"></div>
+      </div>
+
+      <!-- Formulário de Cadastro / Edição -->
+      <form id="entry-form" class="entry-form-wrap no-print" autocomplete="off">
+        <div class="entry-form-main">
+          <label class="field-stack">
+            <span class="label-muted">Instituição (Banco)</span>
+            <input
+              id="entry-instituicao"
+              type="text"
+              list="instituicoes-datalist"
+              placeholder="Ex.: Safra, BTG, Itaú, XP"
+              required
+            />
+            <datalist id="instituicoes-datalist"></datalist>
+          </label>
+          <label class="field-stack">
+            <span class="label-muted">Fundo / Ativo</span>
+            <input
+              id="entry-fundo"
+              type="text"
+              placeholder="Ex.: Kinea Alpes, LCI 2028"
+              required
+            />
+          </label>
+          <label class="field-stack">
+            <span class="label-muted">Classe</span>
+            <select id="entry-classe">
+              <option value="Renda Fixa">Renda Fixa</option>
+              <option value="Fundos" selected>Fundos</option>
+              <option value="Previdência">Previdência</option>
+              <option value="Renda Variável">Renda Variável</option>
+              <option value="Exterior">Exterior</option>
+              <option value="Outros">Outros</option>
+            </select>
+          </label>
+          <label class="field-stack">
+            <span class="label-muted">Valor (R$)</span>
+            <input id="entry-valor" type="text" inputmode="decimal" placeholder="Ex.: 3.000.000,00" required />
+          </label>
+          <label class="field-stack">
+            <span class="label-muted">Retorno (%)</span>
+            <input id="entry-retorno" type="text" inputmode="decimal" placeholder="Ex.: 1,15 ou -0,80" required />
+          </label>
+          <div class="entry-actions">
+            <button type="submit" id="entry-submit-btn" class="btn btn-primary">Adicionar</button>
+            <button type="button" id="entry-cancel-btn" class="btn is-hidden">Cancelar</button>
+          </div>
+        </div>
+
+        <div class="entry-form-meta">
+          <label class="field-stack">
+            <span class="label-muted">Tributação</span>
+            <select id="entry-tributacao">
+              <option value="Tributado">Tributado</option>
+              <option value="Isento">Isento (LCI/LCA/CRI/CRA)</option>
+              <option value="VGBL">VGBL</option>
+              <option value="PGBL">PGBL</option>
+            </select>
+          </label>
+          <label class="field-stack">
+            <span class="label-muted">Regime IR (Prev.)</span>
+            <select id="entry-regime-ir">
+              <option value="">Não aplicável</option>
+              <option value="Regressivo">Regressivo</option>
+              <option value="Progressivo">Progressivo</option>
+            </select>
+          </label>
+          <label class="field-stack">
+            <span class="label-muted">Taxa Adm (% a.a.)</span>
+            <input id="entry-taxa-adm" type="text" inputmode="decimal" placeholder="Ex.: 1,50" />
+          </label>
+          <label class="field-stack">
+            <span class="label-muted">Liquidez</span>
+            <input id="entry-liquidez" type="text" placeholder="Ex.: D+0, D+30, Venc. 2028" />
+          </label>
+          <label class="field-stack">
+            <span class="label-muted">Mov. Líquida (R$)</span>
+            <input id="entry-movimentacao" type="text" inputmode="decimal" placeholder="Aporte + / Resgate -" />
+          </label>
         </div>
       </form>
-      <p id="form-error" class="form-error is-hidden" role="alert"></p>
+      <p id="form-error" class="form-error is-hidden no-print" role="alert"></p>
 
       <div class="table-wrap">
         <table class="data-table">
           <thead>
             <tr>
-              <th>Instituição (Banco)</th>
-              <th>Fundo</th>
+              <th>Instituição</th>
+              <th>Fundo / Ativo</th>
               <th class="num">Valor (R$)</th>
               <th class="num">Peso (%)</th>
               <th class="num">Retorno (%)</th>
-              <th class="actions-col">Ações</th>
+              <th class="num">Contrib. (p.p. / bps)</th>
+              <th class="num">% CDI</th>
+              <th class="actions-col no-print">Ações</th>
             </tr>
           </thead>
           <tbody id="entries-tbody"></tbody>
@@ -144,31 +312,105 @@
       </div>
     </section>
 
-    <!-- 4. Resumo Consolidado Agrupado por Banco -->
-    <section class="panel" aria-label="Resumo consolidado por instituição">
+    <!-- 4. Consolidados: Por Instituição e Por Classe de Ativo -->
+    <div class="consolidation-grid">
+      <section class="panel" aria-label="Resumo consolidado por instituição">
+        <div class="panel-header">
+          <h2 class="panel-title">Consolidado por Instituição (Banco)</h2>
+          <span id="institutions-count" class="label-muted mono">0 bancos</span>
+        </div>
+
+        <div id="concentration-alerts" class="alert-strip is-hidden" role="status"></div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Instituição</th>
+                <th class="num">Fundos</th>
+                <th class="num">Patrimônio (R$)</th>
+                <th class="num">Peso (%)</th>
+                <th class="num">Retorno (%)</th>
+                <th class="num">Contrib.</th>
+                <th class="num">% CDI</th>
+              </tr>
+            </thead>
+            <tbody id="institutions-tbody"></tbody>
+            <tfoot id="institutions-tfoot"></tfoot>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Resumo consolidado por classe de ativo">
+        <div class="panel-header">
+          <h2 class="panel-title">Consolidado por Classe de Ativo</h2>
+          <span id="classes-count" class="label-muted mono">0 classes</span>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Classe</th>
+                <th class="num">Ativos</th>
+                <th class="num">Patrimônio (R$)</th>
+                <th class="num">Peso (%)</th>
+                <th class="num">Retorno (%)</th>
+                <th class="num">Contrib.</th>
+                <th class="num">% CDI</th>
+              </tr>
+            </thead>
+            <tbody id="classes-tbody"></tbody>
+            <tfoot id="classes-tfoot"></tfoot>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- 5. Simulador de Portabilidade / Taxa de Administração em Previdência -->
+    <section id="previdencia-panel" class="panel is-hidden" aria-label="Simulador de Previdência">
       <div class="panel-header">
-        <h2 class="panel-title">Consolidado por Instituição (Banco)</h2>
-        <span id="institutions-count" class="label-muted mono">0 bancos</span>
+        <div>
+          <h2 class="panel-title">Previdência — Simulador de Portabilidade &amp; Taxa de Administração</h2>
+          <span id="previdencia-meta" class="label-muted mono"></span>
+        </div>
+      </div>
+
+      <div class="prev-sim-inputs no-print">
+        <label class="field-stack">
+          <span class="label-muted">Patrimônio Previdência (R$)</span>
+          <input id="sim-prev-valor" type="text" inputmode="decimal" />
+        </label>
+        <label class="field-stack">
+          <span class="label-muted">Retorno Bruto (% a.a.)</span>
+          <input id="sim-prev-retorno" type="text" inputmode="decimal" value="10,00" />
+        </label>
+        <label class="field-stack">
+          <span class="label-muted">Taxa Atual (% a.a.)</span>
+          <input id="sim-prev-taxa-atual" type="text" inputmode="decimal" value="1,50" />
+        </label>
+        <label class="field-stack">
+          <span class="label-muted">Taxa Alvo (% a.a.)</span>
+          <input id="sim-prev-taxa-nova" type="text" inputmode="decimal" value="0,50" />
+        </label>
       </div>
 
       <div class="table-wrap">
         <table class="data-table">
           <thead>
             <tr>
-              <th>Instituição (Banco)</th>
-              <th class="num">Fundos</th>
-              <th class="num">Patrimônio (R$)</th>
-              <th class="num">Peso (%)</th>
-              <th class="num">Retorno Consolidado (%)</th>
+              <th>Horizonte</th>
+              <th class="num">Saldo Taxa Atual (R$)</th>
+              <th class="num">Saldo Taxa Alvo (R$)</th>
+              <th class="num">Economia Acumulada (R$)</th>
             </tr>
           </thead>
-          <tbody id="institutions-tbody"></tbody>
-          <tfoot id="institutions-tfoot"></tfoot>
+          <tbody id="prev-sim-tbody"></tbody>
         </table>
       </div>
     </section>
 
-    <!-- 5. Histórico Anual Percentual -->
+    <!-- 6. Histórico Anual Percentual Composto -->
     <section id="annual-history" class="panel" aria-label="Histórico anual">
       <div class="panel-header annual-header">
         <div>
@@ -176,14 +418,32 @@
           <span id="annual-months-count" class="label-muted mono">0 meses com lançamentos</span>
         </div>
         <div class="annual-summary">
-          <div class="annual-metric">
-            <span class="label-muted">Retorno Anual Composto</span>
+          <div class="annual-metric annual-metric-interactive" id="kpi-annual-xray-toggle" tabindex="0" role="button" aria-expanded="false" aria-controls="xray-annual-panel">
+            <span class="label-muted">Retorno Anual Composto <span class="xray-pill no-print">Raio-X ▾</span></span>
             <div class="kpi-rate-row mono">
               <strong id="annual-rendimento-2" class="annual-value">0,00%</strong>
               <span id="annual-rendimento-4" class="kpi-exact">(0,0000%)</span>
             </div>
           </div>
+          <div class="annual-metric">
+            <span class="label-muted">vs. CDI Anual</span>
+            <strong id="annual-pct-cdi" class="annual-value mono">—</strong>
+          </div>
+          <div class="annual-metric">
+            <span class="label-muted">Retorno Real Anual</span>
+            <strong id="annual-retorno-real" class="annual-value mono">0,00%</strong>
+          </div>
+          <button type="button" id="export-csv-year-btn" class="btn btn-subtle no-print">Exportar CSV Anual</button>
         </div>
+      </div>
+
+      <!-- Raio-X Anual Inline -->
+      <div id="xray-annual-panel" class="xray-inline is-hidden no-print">
+        <div class="panel-header">
+          <span class="label-muted mono">Memória Anual: (Π(1 + r_m / 100) - 1) × 100</span>
+          <button type="button" id="xray-annual-close" class="btn btn-sm">Fechar</button>
+        </div>
+        <div id="xray-annual-body" class="xray-body mono"></div>
       </div>
 
       <div class="table-wrap">
@@ -193,6 +453,9 @@
               <th>Mês</th>
               <th class="num">Patrimônio Total (R$)</th>
               <th class="num">Retorno Consolidado (%)</th>
+              <th class="num">CDI (%)</th>
+              <th class="num">% CDI</th>
+              <th class="num">Retorno Real (IPCA)</th>
             </tr>
           </thead>
           <tbody id="annual-tbody"></tbody>
