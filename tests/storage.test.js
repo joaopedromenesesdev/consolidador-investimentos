@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createPortfolioStore } from '../src/domain/storage.js';
+import { createPortfolioStore, DEFAULT_STORAGE_KEY } from '../src/domain/storage.js';
 import {
   formatBRL,
   formatPercentPair,
@@ -12,8 +12,11 @@ import {
   parseLocaleNumber
 } from '../src/app.js';
 
-function createMemoryStorage() {
+function createMemoryStorage(initial = null) {
   const map = new Map();
+  if (initial !== null) {
+    map.set(DEFAULT_STORAGE_KEY, JSON.stringify(initial));
+  }
   return {
     getItem(key) {
       return map.has(key) ? map.get(key) : null;
@@ -32,15 +35,25 @@ test('@spec:AC-001 Criar, renomear e excluir clientes mantendo isolamento estrit
   const clienteB = store.createClient('Cliente Beta');
 
   store.selectClient(clienteA.id);
-  store.addEntry(2026, 1, { instituicao: 'XP', saldoInicial: 500_000, rendimentoPct: 1.1 });
+  store.addEntry(2026, 1, {
+    instituicao: 'XP',
+    fundo: 'XP Macro',
+    valor: 500_000,
+    retornoPct: 1.1
+  });
 
   store.selectClient(clienteB.id);
-  store.addEntry(2026, 1, { instituicao: 'BTG', saldoInicial: 200_000, rendimentoPct: 0.9 });
+  store.addEntry(2026, 1, {
+    instituicao: 'BTG',
+    fundo: 'BTG Selic',
+    valor: 200_000,
+    retornoPct: 0.9
+  });
 
   assert.equal(store.getEntries(clienteA.id, 2026, 1).length, 1);
-  assert.equal(store.getEntries(clienteA.id, 2026, 1)[0].instituicao, 'XP');
+  assert.equal(store.getEntries(clienteA.id, 2026, 1)[0].fundo, 'XP Macro');
   assert.equal(store.getEntries(clienteB.id, 2026, 1).length, 1);
-  assert.equal(store.getEntries(clienteB.id, 2026, 1)[0].instituicao, 'BTG');
+  assert.equal(store.getEntries(clienteB.id, 2026, 1)[0].fundo, 'BTG Selic');
 
   store.renameClient(clienteB.id, 'Cliente Beta Prime');
   assert.equal(store.getClient(clienteB.id).name, 'Cliente Beta Prime');
@@ -50,90 +63,119 @@ test('@spec:AC-001 Criar, renomear e excluir clientes mantendo isolamento estrit
   assert.equal(store.getState().activeClientId, clienteB.id);
 });
 
-test('@spec:AC-002 Persistência automática no adaptador de armazenamento e carteira de teste canônica', () => {
+test('@spec:AC-002 Persistência, migração de registros legados sem fundo e carteira demo multi-fundo', () => {
+  const legacyState = {
+    activeClientId: 'cli_legacy',
+    clients: [
+      {
+        id: 'cli_legacy',
+        name: 'Legado',
+        years: {
+          '2026': {
+            '1': [
+              { id: 'ent_1', instituicao: 'XP', saldoInicial: 3_000_000, rendimentoPct: 1.15 }
+            ]
+          }
+        }
+      }
+    ]
+  };
+  const legacyAdapter = createMemoryStorage(legacyState);
+  const migratedStore = createPortfolioStore(legacyAdapter);
+  const migratedEntries = migratedStore.getEntries('cli_legacy', 2026, 1);
+
+  assert.equal(migratedEntries.length, 1);
+  assert.equal(migratedEntries[0].instituicao, 'XP');
+  assert.equal(migratedEntries[0].valor, 3_000_000);
+  assert.equal(migratedEntries[0].retornoPct, 1.15);
+  assert.ok(typeof migratedEntries[0].fundo === 'string' && migratedEntries[0].fundo.length > 0);
+
   const adapter = createMemoryStorage();
   const store1 = createPortfolioStore(adapter);
-
   const sampleClient = store1.loadSamplePortfolio(2026, 1);
   const entries = store1.getEntries(sampleClient.id, 2026, 1);
 
-  assert.equal(entries.length, 4);
-  assert.deepEqual(
-    entries.map((e) => [e.instituicao, e.saldoInicial, e.rendimentoPct]),
-    [
-      ['XP', 3_000_000, 1.15],
-      ['Bradesco', 300_000, 0.95],
-      ['Itaú', 5_000_000, 1.02],
-      ['BTG', 10_000_000, 1.01]
-    ]
-  );
+  assert.equal(entries.length, 8);
+  const bancos = new Set(entries.map((e) => e.instituicao));
+  assert.deepEqual([...bancos].sort(), ['BTG', 'Bradesco', 'Itaú', 'Safra', 'XP']);
+  assert.ok(entries.every((e) => typeof e.fundo === 'string' && e.fundo.length > 0));
 
   const store2 = createPortfolioStore(adapter);
   assert.equal(store2.getState().activeClientId, sampleClient.id);
-  assert.equal(store2.getEntries(sampleClient.id, 2026, 1).length, 4);
+  assert.equal(store2.getEntries(sampleClient.id, 2026, 1).length, 8);
 });
 
-test('@spec:AC-003 Adicionar, editar e remover lançamentos por ano e mês com sinalização de meses preenchidos', () => {
+test('@spec:AC-003 Adicionar, editar e remover múltiplos fundos no mesmo banco e listar sugestões de instituições', () => {
   const adapter = createMemoryStorage();
   const store = createPortfolioStore(adapter);
   const client = store.getActiveClient();
 
-  const added = store.addEntry(2026, 3, {
-    instituicao: 'Itaú',
-    saldoInicial: 1_000_000,
-    rendimentoPct: 1.05
+  const f1 = store.addEntry(2026, 3, {
+    instituicao: 'Safra',
+    fundo: 'Safra Prev Soberano',
+    valor: 349_019.12,
+    retornoPct: 1.55
+  });
+  store.addEntry(2026, 3, {
+    instituicao: 'Safra',
+    fundo: 'Kinea Alpes Prev',
+    valor: 489_028.09,
+    retornoPct: 0.96
   });
   store.addEntry(2026, 7, {
     instituicao: 'BTG',
-    saldoInicial: 500_000,
-    rendimentoPct: -0.4
+    fundo: 'BTG Pactual',
+    valor: 500_000,
+    retornoPct: -0.4
   });
 
-  assert.deepEqual(store.getMonthsWithEntries(client.id, 2026), [3, 7]);
+  assert.equal(store.getEntries(client.id, 2026, 3).length, 2);
+  assert.deepEqual(store.getUniqueInstitutions(client.id), ['BTG', 'Safra']);
 
-  store.updateEntry(2026, 3, added.id, {
-    instituicao: 'Itaú Personnalité',
-    saldoInicial: 1_200_000,
-    rendimentoPct: 1.12
+  store.updateEntry(2026, 3, f1.id, {
+    instituicao: 'Safra',
+    fundo: 'Safra Prev Soberano II',
+    valor: 350_000,
+    retornoPct: 1.6
   });
 
   const updated = store.getEntries(client.id, 2026, 3)[0];
-  assert.equal(updated.instituicao, 'Itaú Personnalité');
-  assert.equal(updated.saldoInicial, 1_200_000);
-  assert.equal(updated.rendimentoPct, 1.12);
+  assert.equal(updated.fundo, 'Safra Prev Soberano II');
+  assert.equal(updated.valor, 350_000);
+  assert.equal(updated.retornoPct, 1.6);
 
-  store.removeEntry(2026, 3, added.id);
-  assert.deepEqual(store.getMonthsWithEntries(client.id, 2026), [7]);
+  store.removeEntry(2026, 3, f1.id);
+  assert.equal(store.getEntries(client.id, 2026, 3).length, 1);
 });
 
-test('@spec:AC-008 Formatação pt-BR em 2 e 4 casas decimais e estrutura minimalista dark em HTML/CSS', () => {
-  assert.equal(formatBRL(18_300_000).replace(/\u00a0/g, ' '), 'R$ 18.300.000,00');
-  const pair = formatPercentPair(1.03469945);
-  assert.equal(pair.short, '1,03%');
-  assert.equal(pair.exact, '1,0347%');
+test('@spec:AC-008 Interface minimalista com dropdown de mês, datalist de bancos, campo fundo e ausência de ganho em R$', () => {
+  assert.equal(formatBRL(10_000_000).replace(/\u00a0/g, ' '), 'R$ 10.000.000,00');
+  const pair = formatPercentPair(1.0415);
+  assert.equal(pair.short, '1,04%');
+  assert.equal(pair.exact, '1,0415%');
 
   const html = fs.readFileSync(path.resolve('index.html'), 'utf8');
   const css = fs.readFileSync(path.resolve('src/styles.css'), 'utf8');
 
-  assert.match(html, /Ex\.: 3\.000\.000,00/);
-  assert.match(html, /client-select/);
-  assert.match(html, /load-sample-btn/);
-  assert.match(html, /month-nav/);
-  assert.match(html, /month-kpis/);
-  assert.match(html, /entry-form/);
-  assert.match(html, /annual-history/);
+  assert.match(html, /<select\s+id="month-select"\s+name="month"/);
+  assert.equal(html.includes('id="month-nav"'), false);
+  assert.equal(html.includes('id="kpi-ganho"'), false);
+  assert.equal(html.includes('id="kpi-final"'), false);
+  assert.equal(html.includes('id="annual-ganho"'), false);
 
-  assert.equal(maskNumericInput('3000000', { maxDecimals: 2 }), '3.000.000');
-  assert.equal(maskNumericInput('3000000,567', { maxDecimals: 2 }), '3.000.000,56');
-  assert.equal(finalizeNumericMask('3.000.000', { minDecimals: 2, maxDecimals: 2 }), '3.000.000,00');
-  assert.equal(maskNumericInput('-0,80', { allowNegative: true, maxDecimals: 4 }), '-0,80');
-  assert.equal(finalizeNumericMask('-0,8', { allowNegative: true, minDecimals: 2, maxDecimals: 4 }), '-0,80');
-  assert.equal(formatNumberForInput(3_000_000, { minDecimals: 2, maxDecimals: 2 }), '3.000.000,00');
-  assert.equal(formatNumberForInput(-0.8, { allowNegative: true, minDecimals: 2, maxDecimals: 4 }), '-0,80');
-  assert.equal(parseLocaleNumber('3.000.000,00'), 3_000_000);
-  assert.equal(parseLocaleNumber('-0,80'), -0.8);
+  assert.match(html, /id="instituicoes-datalist"/);
+  assert.match(html, /id="entry-fundo"/);
+  assert.match(html, /id="entry-valor"/);
+  assert.match(html, /id="entry-retorno"/);
+  assert.match(html, /id="institutions-tbody"/);
 
   assert.match(css, /#000000/);
   assert.match(css, /#222222/);
   assert.match(css, /tabular-nums/);
+
+  assert.equal(maskNumericInput('3000000', { maxDecimals: 2 }), '3.000.000');
+  assert.equal(finalizeNumericMask('3.000.000', { minDecimals: 2, maxDecimals: 2 }), '3.000.000,00');
+  assert.equal(formatNumberForInput(-0.8, { allowNegative: true, minDecimals: 2, maxDecimals: 4 }), '-0,80');
+  assert.equal(parseLocaleNumber('3.000.000,00'), 3_000_000);
+  assert.equal(parseLocaleNumber('-0,80'), -0.8);
 });

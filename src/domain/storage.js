@@ -1,12 +1,16 @@
 export const DEFAULT_STORAGE_KEY = 'consolidador_investimento_state_v1';
 
-export const SAMPLE_CLIENT_NAME = 'Carteira Teste (XP/Bradesco/Itaú/BTG)';
+export const SAMPLE_CLIENT_NAME = 'Carteira Demo (Multi-Fundos / Bancos)';
 
 export const SAMPLE_PORTFOLIO_ENTRIES = Object.freeze([
-  { instituicao: 'XP', saldoInicial: 3_000_000, rendimentoPct: 1.15 },
-  { instituicao: 'Bradesco', saldoInicial: 300_000, rendimentoPct: 0.95 },
-  { instituicao: 'Itaú', saldoInicial: 5_000_000, rendimentoPct: 1.02 },
-  { instituicao: 'BTG', saldoInicial: 10_000_000, rendimentoPct: 1.01 }
+  { instituicao: 'Safra', fundo: 'Safra Prev Soberano', valor: 1_500_000, retornoPct: 1.15 },
+  { instituicao: 'Safra', fundo: 'Kinea Alpes Prev', valor: 500_000, retornoPct: -0.4 },
+  { instituicao: 'BTG', fundo: 'BTG Pactual Tesouro Selic', valor: 2_500_000, retornoPct: 1.05 },
+  { instituicao: 'BTG', fundo: 'BTG Macro FIC FIM', valor: 1_500_000, retornoPct: 1.45 },
+  { instituicao: 'Itaú', fundo: 'Itaú Private Renda Fixa', valor: 1_500_000, retornoPct: 1.02 },
+  { instituicao: 'Itaú', fundo: 'Itaú Ações Dividendos', valor: 500_000, retornoPct: 0.6 },
+  { instituicao: 'XP', fundo: 'XP Macro Plus FIC FIM', valor: 1_200_000, retornoPct: 1.25 },
+  { instituicao: 'Bradesco', fundo: 'Bradesco Prime DI', valor: 800_000, retornoPct: 0.95 }
 ]);
 
 function generateId(prefix) {
@@ -30,6 +34,45 @@ function createInitialState() {
   };
 }
 
+function normalizeEntry(raw) {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const instituicao = String(raw.instituicao ?? '').trim();
+  if (!instituicao) {
+    return null;
+  }
+  const fundo = String(raw.fundo ?? '').trim() || 'Fundo Geral';
+  const rawValor = raw.valor !== undefined ? raw.valor : raw.saldoInicial;
+  const rawRetorno = raw.retornoPct !== undefined ? raw.retornoPct : raw.rendimentoPct;
+  const valor = Number.isFinite(Number(rawValor)) && Number(rawValor) >= 0 ? Number(rawValor) : 0;
+  const retornoPct = Number.isFinite(Number(rawRetorno)) ? Number(rawRetorno) : 0;
+
+  return {
+    id: typeof raw.id === 'string' && raw.id ? raw.id : generateId('ent'),
+    instituicao,
+    fundo,
+    valor,
+    retornoPct
+  };
+}
+
+function normalizeYears(rawYears) {
+  if (!rawYears || typeof rawYears !== 'object') {
+    return {};
+  }
+  const years = {};
+  for (const [yKey, monthsObj] of Object.entries(rawYears)) {
+    if (!monthsObj || typeof monthsObj !== 'object') continue;
+    years[yKey] = {};
+    for (const [mKey, list] of Object.entries(monthsObj)) {
+      if (!Array.isArray(list)) continue;
+      years[yKey][mKey] = list.map(normalizeEntry).filter(Boolean);
+    }
+  }
+  return years;
+}
+
 function normalizeState(raw) {
   if (!raw || !Array.isArray(raw.clients) || raw.clients.length === 0) {
     return createInitialState();
@@ -39,7 +82,7 @@ function normalizeState(raw) {
     .map((c) => ({
       id: c.id,
       name: c.name.trim() || 'Carteira',
-      years: c.years && typeof c.years === 'object' ? c.years : {}
+      years: normalizeYears(c.years)
     }));
 
   if (clients.length === 0) {
@@ -66,7 +109,9 @@ export function createPortfolioStore(storageAdapter, storageKey = DEFAULT_STORAG
         storageAdapter.setItem(storageKey, JSON.stringify(fresh));
         return fresh;
       }
-      return normalizeState(JSON.parse(serialized));
+      const normalized = normalizeState(JSON.parse(serialized));
+      storageAdapter.setItem(storageKey, JSON.stringify(normalized));
+      return normalized;
     } catch {
       const fresh = createInitialState();
       storageAdapter.setItem(storageKey, JSON.stringify(fresh));
@@ -203,6 +248,27 @@ export function createPortfolioStore(storageAdapter, storageKey = DEFAULT_STORAG
       return months;
     },
 
+    getUniqueInstitutions(clientId = state.activeClientId) {
+      const client = findClient(clientId);
+      if (!client || !client.years) {
+        return [];
+      }
+      const byLower = new Map();
+      for (const yearObj of Object.values(client.years)) {
+        if (!yearObj || typeof yearObj !== 'object') continue;
+        for (const list of Object.values(yearObj)) {
+          if (!Array.isArray(list)) continue;
+          for (const entry of list) {
+            const inst = String(entry?.instituicao ?? '').trim();
+            if (inst && !byLower.has(inst.toLowerCase())) {
+              byLower.set(inst.toLowerCase(), inst);
+            }
+          }
+        }
+      }
+      return Array.from(byLower.values()).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    },
+
     getAvailableYears(baseYears = [2025, 2026, 2027]) {
       const client = findClient(state.activeClientId);
       const set = new Set(baseYears.map(Number));
@@ -223,25 +289,30 @@ export function createPortfolioStore(storageAdapter, storageKey = DEFAULT_STORAG
         throw new Error('Nenhum cliente ativo.');
       }
       const instituicao = String(payload?.instituicao ?? '').trim();
-      const saldoInicial = Number(payload?.saldoInicial);
-      const rendimentoPct = Number(payload?.rendimentoPct);
+      const fundo = String(payload?.fundo ?? '').trim();
+      const valor = Number(payload?.valor);
+      const retornoPct = Number(payload?.retornoPct);
 
       if (!instituicao) {
-        throw new Error('Instituição é obrigatória.');
+        throw new Error('Instituição (Banco) é obrigatória.');
       }
-      if (!Number.isFinite(saldoInicial) || saldoInicial < 0) {
-        throw new Error('Saldo inicial inválido.');
+      if (!fundo) {
+        throw new Error('Fundo é obrigatório.');
       }
-      if (!Number.isFinite(rendimentoPct)) {
-        throw new Error('Rendimento inválido.');
+      if (!Number.isFinite(valor) || valor < 0) {
+        throw new Error('Valor inválido.');
+      }
+      if (!Number.isFinite(retornoPct)) {
+        throw new Error('Retorno inválido.');
       }
 
       const bucket = ensureMonthBucket(client, year, month);
       const entry = {
         id: generateId('ent'),
         instituicao,
-        saldoInicial,
-        rendimentoPct
+        fundo,
+        valor,
+        retornoPct
       };
       bucket.push(entry);
       persist();
@@ -260,16 +331,18 @@ export function createPortfolioStore(storageAdapter, storageKey = DEFAULT_STORAG
       }
 
       const instituicao = String(payload?.instituicao ?? '').trim();
-      const saldoInicial = Number(payload?.saldoInicial);
-      const rendimentoPct = Number(payload?.rendimentoPct);
+      const fundo = String(payload?.fundo ?? '').trim();
+      const valor = Number(payload?.valor);
+      const retornoPct = Number(payload?.retornoPct);
 
-      if (!instituicao || !Number.isFinite(saldoInicial) || saldoInicial < 0 || !Number.isFinite(rendimentoPct)) {
+      if (!instituicao || !fundo || !Number.isFinite(valor) || valor < 0 || !Number.isFinite(retornoPct)) {
         throw new Error('Dados de lançamento inválidos.');
       }
 
       target.instituicao = instituicao;
-      target.saldoInicial = saldoInicial;
-      target.rendimentoPct = rendimentoPct;
+      target.fundo = fundo;
+      target.valor = valor;
+      target.retornoPct = retornoPct;
       persist();
       return clone(target);
     },
@@ -308,8 +381,9 @@ export function createPortfolioStore(storageAdapter, storageKey = DEFAULT_STORAG
       sampleClient.years[yKey][mKey] = SAMPLE_PORTFOLIO_ENTRIES.map((item) => ({
         id: generateId('ent'),
         instituicao: item.instituicao,
-        saldoInicial: item.saldoInicial,
-        rendimentoPct: item.rendimentoPct
+        fundo: item.fundo,
+        valor: item.valor,
+        retornoPct: item.retornoPct
       }));
 
       state.activeClientId = sampleClient.id;

@@ -1,6 +1,6 @@
 const PCT_SCALE = 1_000_000;
-const GAIN_DIVISOR = 100_000_000n;
-const GAIN_HALF_ROUND = 50_000_000n;
+const PCT_SCALE_BIG = 1_000_000n;
+const RESULT_PRECISION_SCALE = 100_000_000n;
 
 function roundHalfAwayFromZero(value) {
   const num = Number(value);
@@ -28,97 +28,119 @@ export function fromCents(cents) {
   return num / 100;
 }
 
-export function calcularGanhoCents(saldoInicialCents, rendimentoPct) {
-  const pct = Number(rendimentoPct);
-  if (!Number.isFinite(pct) || !Number.isFinite(saldoInicialCents) || saldoInicialCents === 0 || pct === 0) {
+function toPctScaledBig(retornoPct) {
+  const pct = Number(retornoPct);
+  if (!Number.isFinite(pct) || pct === 0) {
+    return 0n;
+  }
+  return BigInt(roundHalfAwayFromZero(Number((pct * PCT_SCALE).toFixed(2))));
+}
+
+function calcularRetornoPonderadoPct(itens, totalCents) {
+  if (totalCents <= 0 || itens.length === 0) {
     return 0;
   }
-  const pctScaled = BigInt(roundHalfAwayFromZero(Number((pct * PCT_SCALE).toFixed(2))));
-  const numerator = BigInt(saldoInicialCents) * pctScaled;
-  const absNumerator = numerator < 0n ? -numerator : numerator;
-  const roundedAbs = (absNumerator + GAIN_HALF_ROUND) / GAIN_DIVISOR;
-  const signed = numerator < 0n ? -roundedAbs : roundedAbs;
-  return Number(signed);
+  let weightedSum = 0n;
+  for (const item of itens) {
+    if (item.valorCents <= 0) continue;
+    weightedSum += BigInt(item.valorCents) * item.pctScaledBig;
+  }
+  if (weightedSum === 0n) {
+    return 0;
+  }
+  const denominator = BigInt(totalCents) * PCT_SCALE_BIG;
+  const scaledResult = (weightedSum * RESULT_PRECISION_SCALE) / denominator;
+  return Number(scaledResult) / Number(RESULT_PRECISION_SCALE);
 }
 
 export function consolidarMes(lancamentos = []) {
   if (!Array.isArray(lancamentos) || lancamentos.length === 0) {
     return {
       itens: [],
-      patrimonioInicialTotal: 0,
-      ganhoTotalMes: 0,
-      patrimonioFinalTotal: 0,
-      rendimentoConsolidadoPct: 0,
-      patrimonioInicialTotalCents: 0,
-      ganhoTotalMesCents: 0,
-      patrimonioFinalTotalCents: 0
+      instituicoes: [],
+      patrimonioTotal: 0,
+      patrimonioTotalCents: 0,
+      retornoConsolidadoPct: 0
     };
   }
 
-  let patrimonioInicialTotalCents = 0;
-  let ganhoTotalMesCents = 0;
-
-  const parciais = lancamentos.map((item) => {
-    const saldoInicialCents = toCents(item?.saldoInicial ?? 0);
-    const rendimentoPct = Number.isFinite(Number(item?.rendimentoPct)) ? Number(item.rendimentoPct) : 0;
-    const ganhoCents = calcularGanhoCents(saldoInicialCents, rendimentoPct);
-    const saldoFinalCents = saldoInicialCents + ganhoCents;
-
-    patrimonioInicialTotalCents += saldoInicialCents;
-    ganhoTotalMesCents += ganhoCents;
+  let patrimonioTotalCents = 0;
+  const parciais = lancamentos.map((entry) => {
+    const valorCents = toCents(entry?.valor ?? 0);
+    const retornoPct = Number.isFinite(Number(entry?.retornoPct)) ? Number(entry.retornoPct) : 0;
+    patrimonioTotalCents += valorCents;
 
     return {
-      id: item?.id ?? null,
-      instituicao: String(item?.instituicao ?? '').trim(),
-      saldoInicialCents,
-      rendimentoPct,
-      ganhoCents,
-      saldoFinalCents
+      id: entry?.id ?? null,
+      instituicao: String(entry?.instituicao ?? '').trim(),
+      fundo: String(entry?.fundo ?? '').trim(),
+      valorCents,
+      retornoPct,
+      pctScaledBig: toPctScaledBig(retornoPct)
     };
   });
-
-  const patrimonioFinalTotalCents = patrimonioInicialTotalCents + ganhoTotalMesCents;
-  const rendimentoConsolidadoPct =
-    patrimonioInicialTotalCents > 0
-      ? (ganhoTotalMesCents / patrimonioInicialTotalCents) * 100
-      : 0;
 
   const itens = parciais.map((p) => {
     const pesoCarteiraPct =
-      patrimonioInicialTotalCents > 0
-        ? (p.saldoInicialCents / patrimonioInicialTotalCents) * 100
-        : 0;
-
+      patrimonioTotalCents > 0 ? (p.valorCents / patrimonioTotalCents) * 100 : 0;
     return {
       id: p.id,
       instituicao: p.instituicao,
-      saldoInicial: fromCents(p.saldoInicialCents),
-      rendimentoPct: p.rendimentoPct,
-      ganho: fromCents(p.ganhoCents),
-      saldoFinal: fromCents(p.saldoFinalCents),
+      fundo: p.fundo,
+      valor: fromCents(p.valorCents),
+      valorCents: p.valorCents,
       pesoCarteiraPct,
-      saldoInicialCents: p.saldoInicialCents,
-      ganhoCents: p.ganhoCents,
-      saldoFinalCents: p.saldoFinalCents
+      retornoPct: p.retornoPct
     };
   });
 
+  const gruposMap = new Map();
+  for (const p of parciais) {
+    const key = p.instituicao.toLowerCase();
+    let grupo = gruposMap.get(key);
+    if (!grupo) {
+      grupo = {
+        instituicao: p.instituicao,
+        itens: [],
+        patrimonioTotalCents: 0
+      };
+      gruposMap.set(key, grupo);
+    }
+    grupo.itens.push(p);
+    grupo.patrimonioTotalCents += p.valorCents;
+  }
+
+  const instituicoes = Array.from(gruposMap.values()).map((grupo) => {
+    const pesoCarteiraPct =
+      patrimonioTotalCents > 0 ? (grupo.patrimonioTotalCents / patrimonioTotalCents) * 100 : 0;
+    const retornoConsolidadoPct = calcularRetornoPonderadoPct(
+      grupo.itens,
+      grupo.patrimonioTotalCents
+    );
+    return {
+      instituicao: grupo.instituicao,
+      quantidadeFundos: grupo.itens.length,
+      patrimonioTotal: fromCents(grupo.patrimonioTotalCents),
+      patrimonioTotalCents: grupo.patrimonioTotalCents,
+      pesoCarteiraPct,
+      retornoConsolidadoPct
+    };
+  });
+
+  const retornoConsolidadoPct = calcularRetornoPonderadoPct(parciais, patrimonioTotalCents);
+
   return {
     itens,
-    patrimonioInicialTotal: fromCents(patrimonioInicialTotalCents),
-    ganhoTotalMes: fromCents(ganhoTotalMesCents),
-    patrimonioFinalTotal: fromCents(patrimonioFinalTotalCents),
-    rendimentoConsolidadoPct,
-    patrimonioInicialTotalCents,
-    ganhoTotalMesCents,
-    patrimonioFinalTotalCents
+    instituicoes,
+    patrimonioTotal: fromCents(patrimonioTotalCents),
+    patrimonioTotalCents,
+    retornoConsolidadoPct
   };
 }
 
 export function consolidarAno(lancamentosPorMes = {}) {
   const meses = [];
   let mesesComLancamento = 0;
-  let ganhoAnualTotalCents = 0;
   let fatorComposto = 1;
 
   for (let mes = 1; mes <= 12; mes += 1) {
@@ -133,18 +155,16 @@ export function consolidarAno(lancamentosPorMes = {}) {
 
     if (temLancamentos) {
       mesesComLancamento += 1;
-      ganhoAnualTotalCents += consolidado.ganhoTotalMesCents;
-      fatorComposto *= 1 + consolidado.rendimentoConsolidadoPct / 100;
+      fatorComposto *= 1 + consolidado.retornoConsolidadoPct / 100;
     }
 
     meses.push({
       mes,
       temLancamentos,
-      quantidadeInstituicoes: lista.length,
-      patrimonioInicialTotal: consolidado.patrimonioInicialTotal,
-      rendimentoConsolidadoPct: consolidado.rendimentoConsolidadoPct,
-      ganhoTotalMes: consolidado.ganhoTotalMes,
-      patrimonioFinalTotal: consolidado.patrimonioFinalTotal
+      quantidadeFundos: consolidado.itens.length,
+      quantidadeInstituicoes: consolidado.instituicoes.length,
+      patrimonioTotal: consolidado.patrimonioTotal,
+      retornoConsolidadoPct: consolidado.retornoConsolidadoPct
     });
   }
 
@@ -154,8 +174,6 @@ export function consolidarAno(lancamentosPorMes = {}) {
   return {
     meses,
     mesesComLancamento,
-    rendimentoAnualCompostoPct,
-    ganhoAnualTotal: fromCents(ganhoAnualTotalCents),
-    ganhoAnualTotalCents
+    rendimentoAnualCompostoPct
   };
 }
