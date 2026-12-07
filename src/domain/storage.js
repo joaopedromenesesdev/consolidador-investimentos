@@ -1,16 +1,116 @@
+import { VALID_CLASSES, VALID_TRIBUTACOES } from './calculator.js';
+
 export const DEFAULT_STORAGE_KEY = 'consolidador_investimento_state_v1';
 
 export const SAMPLE_CLIENT_NAME = 'Carteira Demo (Multi-Fundos / Bancos)';
 
+export const DEFAULT_BENCHMARK_MONTHLY = Object.freeze({
+  cdiPct: 1.05,
+  ipcaPct: 0.42
+});
+
+export const DEFAULT_CONFIG = Object.freeze({
+  aliquotaIrPct: 15,
+  limiteConcentracaoPct: 35
+});
+
 export const SAMPLE_PORTFOLIO_ENTRIES = Object.freeze([
-  { instituicao: 'Safra', fundo: 'Safra Prev Soberano', valor: 1_500_000, retornoPct: 1.15 },
-  { instituicao: 'Safra', fundo: 'Kinea Alpes Prev', valor: 500_000, retornoPct: -0.4 },
-  { instituicao: 'BTG', fundo: 'BTG Pactual Tesouro Selic', valor: 2_500_000, retornoPct: 1.05 },
-  { instituicao: 'BTG', fundo: 'BTG Macro FIC FIM', valor: 1_500_000, retornoPct: 1.45 },
-  { instituicao: 'Itaú', fundo: 'Itaú Private Renda Fixa', valor: 1_500_000, retornoPct: 1.02 },
-  { instituicao: 'Itaú', fundo: 'Itaú Ações Dividendos', valor: 500_000, retornoPct: 0.6 },
-  { instituicao: 'XP', fundo: 'XP Macro Plus FIC FIM', valor: 1_200_000, retornoPct: 1.25 },
-  { instituicao: 'Bradesco', fundo: 'Bradesco Prime DI', valor: 800_000, retornoPct: 0.95 }
+  {
+    instituicao: 'Safra',
+    fundo: 'Safra Prev Soberano',
+    classe: 'Previdência',
+    tributacao: 'VGBL',
+    regimeIrPrevidencia: 'Regressivo',
+    taxaAdminPct: 0.5,
+    liquidez: 'D+5',
+    movimentacaoLiquida: 0,
+    valor: 1_500_000,
+    retornoPct: 1.15
+  },
+  {
+    instituicao: 'Safra',
+    fundo: 'Kinea Alpes Prev',
+    classe: 'Previdência',
+    tributacao: 'PGBL',
+    regimeIrPrevidencia: 'Regressivo',
+    taxaAdminPct: 1.5,
+    liquidez: 'D+15',
+    movimentacaoLiquida: 0,
+    valor: 500_000,
+    retornoPct: -0.4
+  },
+  {
+    instituicao: 'BTG',
+    fundo: 'BTG Pactual Tesouro Selic',
+    classe: 'Renda Fixa',
+    tributacao: 'Tributado',
+    regimeIrPrevidencia: null,
+    taxaAdminPct: 0,
+    liquidez: 'D+0',
+    movimentacaoLiquida: 50_000,
+    valor: 2_500_000,
+    retornoPct: 1.05
+  },
+  {
+    instituicao: 'BTG',
+    fundo: 'BTG Macro FIC FIM',
+    classe: 'Fundos',
+    tributacao: 'Tributado',
+    regimeIrPrevidencia: null,
+    taxaAdminPct: 2.0,
+    liquidez: 'D+30',
+    movimentacaoLiquida: 0,
+    valor: 1_500_000,
+    retornoPct: 1.45
+  },
+  {
+    instituicao: 'Itaú',
+    fundo: 'Itaú Private Renda Fixa',
+    classe: 'Renda Fixa',
+    tributacao: 'Isento',
+    regimeIrPrevidencia: null,
+    taxaAdminPct: 0,
+    liquidez: 'Venc. 2028',
+    movimentacaoLiquida: 0,
+    valor: 1_500_000,
+    retornoPct: 1.02
+  },
+  {
+    instituicao: 'Itaú',
+    fundo: 'Itaú Ações Dividendos',
+    classe: 'Renda Variável',
+    tributacao: 'Tributado',
+    regimeIrPrevidencia: null,
+    taxaAdminPct: 1.8,
+    liquidez: 'D+2',
+    movimentacaoLiquida: -20_000,
+    valor: 500_000,
+    retornoPct: 0.6
+  },
+  {
+    instituicao: 'XP',
+    fundo: 'XP Macro Plus FIC FIM',
+    classe: 'Fundos',
+    tributacao: 'Tributado',
+    regimeIrPrevidencia: null,
+    taxaAdminPct: 1.9,
+    liquidez: 'D+30',
+    movimentacaoLiquida: 0,
+    valor: 1_200_000,
+    retornoPct: 1.25
+  },
+  {
+    instituicao: 'Bradesco',
+    fundo: 'Bradesco Prime DI',
+    classe: 'Renda Fixa',
+    tributacao: 'Isento',
+    regimeIrPrevidencia: null,
+    taxaAdminPct: 0,
+    liquidez: 'D+1',
+    movimentacaoLiquida: 0,
+    valor: 800_000,
+    retornoPct: 0.95
+  }
 ]);
 
 function generateId(prefix) {
@@ -30,7 +130,9 @@ function createInitialState() {
   };
   return {
     activeClientId: defaultClient.id,
-    clients: [defaultClient]
+    clients: [defaultClient],
+    benchmarks: {},
+    config: { ...DEFAULT_CONFIG }
   };
 }
 
@@ -48,10 +150,45 @@ function normalizeEntry(raw) {
   const valor = Number.isFinite(Number(rawValor)) && Number(rawValor) >= 0 ? Number(rawValor) : 0;
   const retornoPct = Number.isFinite(Number(rawRetorno)) ? Number(rawRetorno) : 0;
 
+  const classeRaw = String(raw.classe ?? '').trim();
+  const classe = VALID_CLASSES.includes(classeRaw) ? classeRaw : 'Fundos';
+
+  const tribRaw = String(raw.tributacao ?? '').trim();
+  const tributacao = VALID_TRIBUTACOES.includes(tribRaw) ? tribRaw : 'Tributado';
+
+  const regimeIrPrevidencia =
+    raw.regimeIrPrevidencia === 'Regressivo' || raw.regimeIrPrevidencia === 'Progressivo'
+      ? raw.regimeIrPrevidencia
+      : null;
+
+  const taxaAdminPct =
+    raw.taxaAdminPct !== null &&
+    raw.taxaAdminPct !== undefined &&
+    raw.taxaAdminPct !== '' &&
+    Number.isFinite(Number(raw.taxaAdminPct)) &&
+    Number(raw.taxaAdminPct) >= 0
+      ? Number(raw.taxaAdminPct)
+      : null;
+
+  const liquidez = String(raw.liquidez ?? '').trim();
+  const movimentacaoLiquida =
+    raw.movimentacaoLiquida !== null &&
+    raw.movimentacaoLiquida !== undefined &&
+    raw.movimentacaoLiquida !== '' &&
+    Number.isFinite(Number(raw.movimentacaoLiquida))
+      ? Number(raw.movimentacaoLiquida)
+      : 0;
+
   return {
     id: typeof raw.id === 'string' && raw.id ? raw.id : generateId('ent'),
     instituicao,
     fundo,
+    classe,
+    tributacao,
+    regimeIrPrevidencia,
+    taxaAdminPct,
+    liquidez,
+    movimentacaoLiquida,
     valor,
     retornoPct
   };
@@ -73,6 +210,42 @@ function normalizeYears(rawYears) {
   return years;
 }
 
+function normalizeBenchmarks(rawBenchmarks) {
+  if (!rawBenchmarks || typeof rawBenchmarks !== 'object') {
+    return {};
+  }
+  const result = {};
+  for (const [yKey, monthsObj] of Object.entries(rawBenchmarks)) {
+    if (!monthsObj || typeof monthsObj !== 'object') continue;
+    result[yKey] = {};
+    for (const [mKey, pair] of Object.entries(monthsObj)) {
+      if (!pair || typeof pair !== 'object') continue;
+      const cdiPct = Number.isFinite(Number(pair.cdiPct))
+        ? Number(pair.cdiPct)
+        : DEFAULT_BENCHMARK_MONTHLY.cdiPct;
+      const ipcaPct = Number.isFinite(Number(pair.ipcaPct))
+        ? Number(pair.ipcaPct)
+        : DEFAULT_BENCHMARK_MONTHLY.ipcaPct;
+      result[yKey][mKey] = { cdiPct, ipcaPct };
+    }
+  }
+  return result;
+}
+
+function normalizeConfig(rawConfig) {
+  const aliquotaIrPct =
+    rawConfig && Number.isFinite(Number(rawConfig.aliquotaIrPct))
+      ? Number(rawConfig.aliquotaIrPct)
+      : DEFAULT_CONFIG.aliquotaIrPct;
+  const limiteConcentracaoPct =
+    rawConfig &&
+    Number.isFinite(Number(rawConfig.limiteConcentracaoPct)) &&
+    Number(rawConfig.limiteConcentracaoPct) > 0
+      ? Number(rawConfig.limiteConcentracaoPct)
+      : DEFAULT_CONFIG.limiteConcentracaoPct;
+  return { aliquotaIrPct, limiteConcentracaoPct };
+}
+
 function normalizeState(raw) {
   if (!raw || !Array.isArray(raw.clients) || raw.clients.length === 0) {
     return createInitialState();
@@ -92,7 +265,9 @@ function normalizeState(raw) {
   const activeExists = clients.some((c) => c.id === raw.activeClientId);
   return {
     activeClientId: activeExists ? raw.activeClientId : clients[0].id,
-    clients
+    clients,
+    benchmarks: normalizeBenchmarks(raw.benchmarks),
+    config: normalizeConfig(raw.config)
   };
 }
 
@@ -144,6 +319,48 @@ export function createPortfolioStore(storageAdapter, storageKey = DEFAULT_STORAG
   return {
     getState() {
       return clone(state);
+    },
+
+    getConfig() {
+      return clone(state.config);
+    },
+
+    updateConfig(partial) {
+      state.config = normalizeConfig({ ...state.config, ...partial });
+      persist();
+      return clone(state.config);
+    },
+
+    getBenchmark(year, month) {
+      const stored = state.benchmarks?.[String(year)]?.[String(month)];
+      if (stored) {
+        return { cdiPct: stored.cdiPct, ipcaPct: stored.ipcaPct };
+      }
+      return { ...DEFAULT_BENCHMARK_MONTHLY };
+    },
+
+    getYearBenchmarks(year) {
+      const result = {};
+      for (let m = 1; m <= 12; m += 1) {
+        result[m] = this.getBenchmark(year, m);
+      }
+      return result;
+    },
+
+    setBenchmark(year, month, payload) {
+      const cdiPct = Number(payload?.cdiPct);
+      const ipcaPct = Number(payload?.ipcaPct);
+      if (!Number.isFinite(cdiPct) || !Number.isFinite(ipcaPct)) {
+        throw new Error('Benchmarks CDI e IPCA devem ser numéricos.');
+      }
+      const yKey = String(year);
+      const mKey = String(month);
+      if (!state.benchmarks[yKey] || typeof state.benchmarks[yKey] !== 'object') {
+        state.benchmarks[yKey] = {};
+      }
+      state.benchmarks[yKey][mKey] = { cdiPct, ipcaPct };
+      persist();
+      return clone(state.benchmarks[yKey][mKey]);
     },
 
     getClients() {
@@ -307,16 +524,25 @@ export function createPortfolioStore(storageAdapter, storageKey = DEFAULT_STORAG
       }
 
       const bucket = ensureMonthBucket(client, year, month);
-      const entry = {
+      const entry = normalizeEntry({
+        ...payload,
         id: generateId('ent'),
         instituicao,
         fundo,
         valor,
         retornoPct
-      };
+      });
       bucket.push(entry);
       persist();
       return clone(entry);
+    },
+
+    addEntriesBatch(year, month, entries = []) {
+      const added = [];
+      for (const payload of entries) {
+        added.push(this.addEntry(year, month, payload));
+      }
+      return added;
     },
 
     updateEntry(year, month, entryId, payload) {
@@ -325,8 +551,8 @@ export function createPortfolioStore(storageAdapter, storageKey = DEFAULT_STORAG
         return null;
       }
       const bucket = ensureMonthBucket(client, year, month);
-      const target = bucket.find((item) => item.id === entryId);
-      if (!target) {
+      const idx = bucket.findIndex((item) => item.id === entryId);
+      if (idx === -1) {
         return null;
       }
 
@@ -339,12 +565,18 @@ export function createPortfolioStore(storageAdapter, storageKey = DEFAULT_STORAG
         throw new Error('Dados de lançamento inválidos.');
       }
 
-      target.instituicao = instituicao;
-      target.fundo = fundo;
-      target.valor = valor;
-      target.retornoPct = retornoPct;
+      const updated = normalizeEntry({
+        ...bucket[idx],
+        ...payload,
+        id: bucket[idx].id,
+        instituicao,
+        fundo,
+        valor,
+        retornoPct
+      });
+      bucket[idx] = updated;
       persist();
-      return clone(target);
+      return clone(updated);
     },
 
     removeEntry(year, month, entryId) {
@@ -360,6 +592,91 @@ export function createPortfolioStore(storageAdapter, storageKey = DEFAULT_STORAG
       bucket.splice(idx, 1);
       persist();
       return true;
+    },
+
+    clonePreviousMonth(targetYear, targetMonth, { overwrite = false } = {}) {
+      const client = findClient(state.activeClientId);
+      if (!client) {
+        return { cloned: false, reason: 'NO_ACTIVE_CLIENT' };
+      }
+      const targetEntries = this.getEntries(client.id, targetYear, targetMonth);
+      if (targetEntries.length > 0 && !overwrite) {
+        return { cloned: false, reason: 'TARGET_NOT_EMPTY' };
+      }
+
+      const candidates = [];
+      for (const [yKey, monthsObj] of Object.entries(client.years || {})) {
+        const yNum = Number(yKey);
+        if (!Number.isInteger(yNum) || !monthsObj) continue;
+        for (const [mKey, list] of Object.entries(monthsObj)) {
+          const mNum = Number(mKey);
+          if (!Number.isInteger(mNum) || !Array.isArray(list) || list.length === 0) continue;
+          const isBefore = yNum < targetYear || (yNum === targetYear && mNum < targetMonth);
+          if (isBefore) {
+            candidates.push({ year: yNum, month: mNum, list });
+          }
+        }
+      }
+
+      if (candidates.length === 0) {
+        return { cloned: false, reason: 'NO_PREVIOUS_MONTH' };
+      }
+
+      candidates.sort((a, b) => (a.year !== b.year ? b.year - a.year : b.month - a.month));
+      const latest = candidates[0];
+
+      const yKey = String(targetYear);
+      const mKey = String(targetMonth);
+      if (!client.years[yKey] || typeof client.years[yKey] !== 'object') {
+        client.years[yKey] = {};
+      }
+      client.years[yKey][mKey] = latest.list.map((item) =>
+        normalizeEntry({
+          ...item,
+          id: generateId('ent'),
+          movimentacaoLiquida: 0
+        })
+      );
+
+      persist();
+      return {
+        cloned: true,
+        sourceYear: latest.year,
+        sourceMonth: latest.month,
+        count: client.years[yKey][mKey].length
+      };
+    },
+
+    exportBackupJson() {
+      return JSON.stringify(
+        {
+          version: 2,
+          exportedAt: new Date().toISOString(),
+          state: clone(state)
+        },
+        null,
+        2
+      );
+    },
+
+    importBackupJson(jsonText) {
+      let parsed;
+      try {
+        parsed = JSON.parse(String(jsonText ?? ''));
+      } catch {
+        throw new Error('Arquivo JSON inválido.');
+      }
+      const candidateState = parsed && parsed.state ? parsed.state : parsed;
+      if (
+        !candidateState ||
+        !Array.isArray(candidateState.clients) ||
+        candidateState.clients.length === 0
+      ) {
+        throw new Error('Estrutura de backup inválida: clientes ausentes.');
+      }
+      state = normalizeState(candidateState);
+      persist();
+      return { ok: true, clientsCount: state.clients.length };
     },
 
     loadSamplePortfolio(year = 2026, month = 1) {
@@ -378,13 +695,12 @@ export function createPortfolioStore(storageAdapter, storageKey = DEFAULT_STORAG
       if (!sampleClient.years[yKey] || typeof sampleClient.years[yKey] !== 'object') {
         sampleClient.years[yKey] = {};
       }
-      sampleClient.years[yKey][mKey] = SAMPLE_PORTFOLIO_ENTRIES.map((item) => ({
-        id: generateId('ent'),
-        instituicao: item.instituicao,
-        fundo: item.fundo,
-        valor: item.valor,
-        retornoPct: item.retornoPct
-      }));
+      sampleClient.years[yKey][mKey] = SAMPLE_PORTFOLIO_ENTRIES.map((item) =>
+        normalizeEntry({
+          ...item,
+          id: generateId('ent')
+        })
+      );
 
       state.activeClientId = sampleClient.id;
       persist();
