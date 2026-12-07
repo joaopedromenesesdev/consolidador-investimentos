@@ -1,7 +1,7 @@
 {
   "feature": "consolidacao-mensal-anual",
-  "timestamp": "2026-12-06T23:55:22.502Z",
-  "gitRev": "50a8875",
+  "timestamp": "2026-12-07T02:58:58.640Z",
+  "gitRev": "ea8e783",
   "command": "node --test --test-reporter=tap tests/**/*.test.js",
   "reporter": "tap",
   "exitCode": 0,
@@ -14,44 +14,44 @@
     },
     "AC-002": {
       "status": "pass",
-      "testName": "@spec:AC-002 Persistência automática no adaptador de armazenamento e carteira de teste canônica",
+      "testName": "@spec:AC-002 Persistência, migração de registros legados sem fundo e carteira demo multi-fundo",
       "method": "tap"
     },
     "AC-003": {
       "status": "pass",
-      "testName": "@spec:AC-003 Adicionar, editar e remover lançamentos por ano e mês com sinalização de meses preenchidos",
+      "testName": "@spec:AC-003 Adicionar, editar e remover múltiplos fundos no mesmo banco e listar sugestões de instituições",
       "method": "tap"
     },
     "AC-004": {
       "status": "pass",
-      "testName": "@spec:AC-004 @principle:P-003 Caso canônico XP/Bradesco/Itaú/BTG consolida patrimônio, ganho, pesos e rendimento ponderado",
+      "testName": "@spec:AC-004 @principle:P-003 Consolidação multi-fundo e agrupamento por instituição calcula patrimônio, pesos (100%) e retorno ponderado sem ganho em R$",
       "method": "tap"
     },
     "AC-005": {
       "status": "pass",
-      "testName": "@spec:AC-005 Rendimento negativo, rendimento zero e mês vazio retornam valores válidos sem NaN ou Infinity",
+      "testName": "@spec:AC-005 Retorno negativo, retorno zero e mês vazio retornam valores válidos sem NaN ou Infinity",
       "method": "tap"
     },
     "AC-006": {
       "status": "pass",
-      "testName": "@spec:AC-006 @principle:P-003 Precisão em centavos elimina drift de ponto flutuante (0.1 + 0.2)",
+      "testName": "@spec:AC-006 @principle:P-003 Precisão em centavos elimina drift de ponto flutuante (0.1 + 0.2) e ponderação exata",
       "method": "tap"
     },
     "AC-007": {
       "status": "pass",
-      "testName": "@spec:AC-007 @principle:P-003 Consolidação anual usa composição geométrica apenas nos meses com lançamentos",
+      "testName": "@spec:AC-007 @principle:P-003 Consolidação anual usa composição geométrica apenas nos meses com lançamentos e sem ganho em R$",
       "method": "tap"
     },
     "AC-008": {
       "status": "pass",
-      "testName": "@spec:AC-008 Formatação pt-BR em 2 e 4 casas decimais e estrutura minimalista dark em HTML/CSS",
+      "testName": "@spec:AC-008 Interface minimalista com dropdown de mês, datalist de bancos, campo fundo e ausência de ganho em R$",
       "method": "tap"
     }
   },
   "principles": {
     "P-003": {
       "status": "pass",
-      "testName": "@spec:AC-004 @principle:P-003 Caso canônico XP/Bradesco/Itaú/BTG consolida patrimônio, ganho, pesos e rendimento ponderado"
+      "testName": "@spec:AC-004 @principle:P-003 Consolidação multi-fundo e agrupamento por instituição calcula patrimônio, pesos (100%) e retorno ponderado sem ganho em R$"
     }
   }
 }

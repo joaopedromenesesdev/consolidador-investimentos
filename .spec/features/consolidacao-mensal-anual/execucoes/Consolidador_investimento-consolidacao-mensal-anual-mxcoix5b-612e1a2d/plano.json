@@ -1,0 +1,101 @@
+{
+  "version": 2,
+  "engine": ".agents/skills/onp-spec-driven/scripts/onp-spec.mjs",
+  "config": {
+    "maxParalelas": 3,
+    "model": null,
+    "esforco": "medium",
+    "permissionMode": "acceptEdits",
+    "allowedTools": null,
+    "sandbox": "workspace-write",
+    "quotaCommand": null,
+    "modelsCommand": null,
+    "notifications": {
+      "enabled": false,
+      "command": null
+    },
+    "quota": {
+      "thresholdPercent": 5,
+      "pollIntervalMs": 60000
+    }
+  },
+  "testCommand": "node --test --test-reporter=tap tests/**/*.test.js",
+  "runId": "Consolidador_investimento-consolidacao-mensal-anual-mxcoix5b-612e1a2d",
+  "feature": "consolidacao-mensal-anual",
+  "agent": "antigravity",
+  "modo": "sequencial",
+  "paralelizar": null,
+  "modeloForcado": null,
+  "esforcoForcado": null,
+  "geradoEm": "2026-12-07 02:56",
+  "createdAt": "2026-12-07T02:56:54.863Z",
+  "branchTrabalho": "spec/consolidacao-mensal-anual",
+  "baseDir": ".spec/features/consolidacao-mensal-anual",
+  "artifactDir": ".spec/features/consolidacao-mensal-anual/execucoes/Consolidador_investimento-consolidacao-mensal-anual-mxcoix5b-612e1a2d",
+  "specDir": ".spec",
+  "repoName": "Consolidador_investimento",
+  "logsDir": "../onp-worktrees/Consolidador_investimento-consolidacao-mensal-anual-logs",
+  "ondas": [],
+  "faixas": [],
+  "sequenciais": [
+    {
+      "id": "T-001",
+      "titulo": "Atualizar motor de cálculo para patrimônio, pesos, retorno ponderado por instituição/total e anual percentual",
+      "modelo": null,
+      "esforco": "medium",
+      "arquivos": [
+        "src/domain/calculator.js",
+        "tests/calculator.test.js"
+      ],
+      "refs": [
+        "US-002",
+        "US-003",
+        "AC-004",
+        "AC-005",
+        "AC-006",
+        "AC-007"
+      ],
+      "prompt": "Você executa UMA tarefa da feature \"consolidacao-mensal-anual\" (fluxo onp-spec, spec-anchored).\nLeia primeiro: .spec/features/consolidacao-mensal-anual/spec.md, .spec/features/consolidacao-mensal-anual/tasks.md e .spec/constituicao.md.\n\nSua tarefa (somente ela):\nT-001 — \"Atualizar motor de cálculo para patrimônio, pesos, retorno ponderado por instituição/total e anual percentual\"\n  critérios/refs: AC-004 (Consolidação mensal ponderada multi-fundo e agrupamento por instituição), AC-005 (Tolerância a retornos negativos, zerados e mês vazio), AC-006 (Precisão determinística em centavos sem drift de ponto flutuante), AC-007 (Retorno anual composto geométrico sobre meses com lançamentos)\n  arquivos permitidos (e seus testes): src/domain/calculator.js, tests/calculator.test.js\n  mensagem de commit: \"T-001 consolidacao-mensal-anual: Atualizar motor de cálculo para patrimônio, pesos, retorno ponderado por instituição/total e anual percentual\"\n\nRegras inegociáveis:\n- Todo critério de aceite referenciado vira teste com @spec:AC-xxx no título.\n- NUNCA enfraqueça, pule (skip/todo) ou apague um teste para passar — teste pulado não é prova e o audit acusa.\n- Rode os testes localmente com `node --test --test-reporter=tap tests/**/*.test.js` até passarem.\n- NÃO edite tasks.md, NÃO rode onp-spec verify/audit e NÃO toque em outras tarefas — o orquestrador cuida disso.\n- Specs, PRDs, ADRs, TDDs e documentos existentes são somente leitura. Nunca reformate, migre ou sobrescreva esses arquivos; mudanças de requisito exigem uma proposta separada e resposta do cliente.\n- Leia PRD, ADR, design.md e research.md quando existirem; pare e solicite decisão nativa se houver conflito de domínio/requisito/decisão. Nunca decida conflitos em headless.\n- Ao retomar após limite, inspecione git diff/log e continue o trabalho parcial sem repetir operações já concluídas.\n- Ao final de CADA tarefa: `git add` só no que você tocou e um commit próprio."
+    },
+    {
+      "id": "T-002",
+      "titulo": "Atualizar armazenamento multi-cliente para fundos vinculados a bancos e migração legada",
+      "modelo": null,
+      "esforco": "medium",
+      "arquivos": [
+        "src/domain/storage.js",
+        "tests/storage.test.js"
+      ],
+      "refs": [
+        "US-001",
+        "AC-001",
+        "AC-002",
+        "AC-003"
+      ],
+      "prompt": "Você executa UMA tarefa da feature \"consolidacao-mensal-anual\" (fluxo onp-spec, spec-anchored).\nLeia primeiro: .spec/features/consolidacao-mensal-anual/spec.md, .spec/features/consolidacao-mensal-anual/tasks.md e .spec/constituicao.md.\n\nSua tarefa (somente ela):\nT-002 — \"Atualizar armazenamento multi-cliente para fundos vinculados a bancos e migração legada\"\n  critérios/refs: AC-001 (Criar, renomear e excluir clientes mantendo isolamento entre carteiras), AC-002 (Persistir automaticamente, migrar dados legados e carregar carteira demo multi-fundo), AC-003 (Adicionar, editar e remover múltiplos fundos por banco, ano e mês)\n  arquivos permitidos (e seus testes): src/domain/storage.js, tests/storage.test.js\n  mensagem de commit: \"T-002 consolidacao-mensal-anual: Atualizar armazenamento multi-cliente para fundos vinculados a bancos e migração legada\"\n\nRegras inegociáveis:\n- Todo critério de aceite referenciado vira teste com @spec:AC-xxx no título.\n- NUNCA enfraqueça, pule (skip/todo) ou apague um teste para passar — teste pulado não é prova e o audit acusa.\n- Rode os testes localmente com `node --test --test-reporter=tap tests/**/*.test.js` até passarem.\n- NÃO edite tasks.md, NÃO rode onp-spec verify/audit e NÃO toque em outras tarefas — o orquestrador cuida disso.\n- Specs, PRDs, ADRs, TDDs e documentos existentes são somente leitura. Nunca reformate, migre ou sobrescreva esses arquivos; mudanças de requisito exigem uma proposta separada e resposta do cliente.\n- Leia PRD, ADR, design.md e research.md quando existirem; pare e solicite decisão nativa se houver conflito de domínio/requisito/decisão. Nunca decida conflitos em headless.\n- Ao retomar após limite, inspecione git diff/log e continue o trabalho parcial sem repetir operações já concluídas.\n- Ao final de CADA tarefa: `git add` só no que você tocou e um commit próprio."
+    },
+    {
+      "id": "T-003",
+      "titulo": "Atualizar interface minimalista com seletor de mês dropdown, input de fundo e resumo por instituição",
+      "modelo": null,
+      "esforco": "medium",
+      "arquivos": [
+        "index.html",
+        "src/styles.css",
+        "src/app.js",
+        "tests/storage.test.js"
+      ],
+      "refs": [
+        "US-001",
+        "US-004",
+        "AC-002",
+        "AC-003",
+        "AC-008"
+      ],
+      "prompt": "Você executa UMA tarefa da feature \"consolidacao-mensal-anual\" (fluxo onp-spec, spec-anchored).\nLeia primeiro: .spec/features/consolidacao-mensal-anual/spec.md, .spec/features/consolidacao-mensal-anual/tasks.md e .spec/constituicao.md.\n\nSua tarefa (somente ela):\nT-003 — \"Atualizar interface minimalista com seletor de mês dropdown, input de fundo e resumo por instituição\"\n  critérios/refs: AC-002 (Persistir automaticamente, migrar dados legados e carregar carteira demo multi-fundo), AC-003 (Adicionar, editar e remover múltiplos fundos por banco, ano e mês), AC-008 (Seletor dropdown de mês, ausência de botões de mês e máscaras pt-BR)\n  arquivos permitidos (e seus testes): index.html, src/styles.css, src/app.js, tests/storage.test.js\n  mensagem de commit: \"T-003 consolidacao-mensal-anual: Atualizar interface minimalista com seletor de mês dropdown, input de fundo e resumo por instituição\"\n\nRegras inegociáveis:\n- Todo critério de aceite referenciado vira teste com @spec:AC-xxx no título.\n- NUNCA enfraqueça, pule (skip/todo) ou apague um teste para passar — teste pulado não é prova e o audit acusa.\n- Rode os testes localmente com `node --test --test-reporter=tap tests/**/*.test.js` até passarem.\n- NÃO edite tasks.md, NÃO rode onp-spec verify/audit e NÃO toque em outras tarefas — o orquestrador cuida disso.\n- Specs, PRDs, ADRs, TDDs e documentos existentes são somente leitura. Nunca reformate, migre ou sobrescreva esses arquivos; mudanças de requisito exigem uma proposta separada e resposta do cliente.\n- Leia PRD, ADR, design.md e research.md quando existirem; pare e solicite decisão nativa se houver conflito de domínio/requisito/decisão. Nunca decida conflitos em headless.\n- Ao retomar após limite, inspecione git diff/log e continue o trabalho parcial sem repetir operações já concluídas.\n- Ao final de CADA tarefa: `git add` só no que você tocou e um commit próprio."
+    }
+  ],
+  "concluidas": [],
+  "avisos": [],
+  "sourceFingerprint": "009e300055c03cf2ba2068b5af480f5df71923003e4e9d48435d9c32e588914c"
+}

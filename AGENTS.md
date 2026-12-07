@@ -1,13 +1,13 @@
 # AGENTS.md — Consolidador de Carteira de Investimentos (MVP)
 
 ## Visão Geral
-Aplicação web em **HTML5, CSS3 e JavaScript ES Modules puro** (zero dependências de runtime) para consolidação mensal e anual de carteiras por instituição financeira. O foco absoluto é **precisão e validação dos cálculos financeiros**.
+Aplicação web em **HTML5, CSS3 e JavaScript ES Modules puro** (zero dependências de runtime) para consolidação mensal e anual de carteiras por instituição financeira e fundo. O foco absoluto é **precisão e validação dos cálculos financeiros** (patrimônio, pesos e retorno ponderado).
 
 ## Arquitetura
-- `index.html`: página única minimalista (5 blocos: barra superior, navegador 12 meses, KPIs do mês, lançamentos por instituição, histórico anual).
-- `src/domain/calculator.js`: motor de cálculo financeiro 100% puro (aritmética escalonada em centavos, zero acesso a DOM/BOM/storage).
-- `src/domain/storage.js`: gerenciador puro de estado multi-cliente via injeção de adaptador de armazenamento + seed da carteira de teste.
-- `src/app.js`: camada de UI e orquestração (injeta `localStorage`, formata valores em `pt-BR`).
+- `index.html`: página única minimalista (barra superior com Cliente, Ano, Mês dropdown e carteira demo; KPIs do mês; lançamentos por fundo; resumo agrupado por instituição; histórico anual percentual).
+- `src/domain/calculator.js`: motor de cálculo financeiro 100% puro (aritmética escalonada em centavos, retorno ponderado por instituição e total, retorno anual composto, zero acesso a DOM/BOM/storage).
+- `src/domain/storage.js`: gerenciador puro de estado multi-cliente via injeção de adaptador de armazenamento + migração compatível + seed da carteira demo multi-fundo.
+- `src/app.js`: camada de UI e orquestração (injeta `localStorage`, máscaras numéricas `pt-BR`, formatação em `pt-BR`).
 - `src/styles.css`: tema escuro ultra minimalista conforme `.agents/rules/ui-minimal-dark.md`.
 - `tests/*.test.js`: testes automatizados (`node:test`) com tags `@spec:AC-xxx` e `@principle:P-003`.
 
