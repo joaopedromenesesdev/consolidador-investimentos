@@ -118,6 +118,15 @@ input[type="text"] {
   outline: none;
 }
 
+select {
+  appearance: none;
+  padding-right: 26px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23888888' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  cursor: pointer;
+}
+
 select:focus,
 input[type="text"]:focus {
   border-color: #666666;
@@ -181,61 +190,10 @@ input[type="text"]:focus {
   flex: 1;
 }
 
-/* 12-Month Navigation */
-.month-nav {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.month-btn {
-  position: relative;
-  background: var(--surface);
-  color: var(--muted);
-  border: 1px solid #222222;
-  border-radius: 4px;
-  padding: 8px 4px;
-  font-family: var(--mono);
-  font-size: 12px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-}
-
-.month-btn:hover {
-  border-color: var(--border-strong);
-  color: var(--text);
-}
-
-.month-btn.has-entries {
-  color: var(--text);
-}
-
-.month-btn.has-entries::after {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #ffffff;
-}
-
-.month-btn.is-active {
-  background: #ffffff;
-  color: #000000;
-  border-color: #ffffff;
-  font-weight: 700;
-}
-
-.month-btn.is-active.has-entries::after {
-  background: #000000;
-}
-
 /* KPI Grid */
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -299,7 +257,7 @@ input[type="text"]:focus {
 
 .entry-form {
   display: grid;
-  grid-template-columns: 1.5fr 1.2fr 1fr auto;
+  grid-template-columns: 1.1fr 1.5fr 1fr 0.85fr auto;
   gap: 10px;
   align-items: end;
 }
@@ -315,7 +273,8 @@ input[type="text"]:focus {
   font-variant-numeric: tabular-nums;
 }
 
-#entry-instituicao {
+#entry-instituicao,
+#entry-fundo {
   font-family: var(--sans);
 }
 
@@ -409,20 +368,18 @@ input[type="text"]:focus {
   font-weight: 600;
 }
 
-@media (max-width: 860px) {
-  .month-nav {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
+@media (max-width: 920px) {
   .kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .entry-form {
-    grid-template-columns: 1fr;
+    grid-template-columns: 1fr 1fr;
   }
 }
 
-@media (max-width: 520px) {
-  .kpi-grid {
+@media (max-width: 560px) {
+  .kpi-grid,
+  .entry-form {
     grid-template-columns: 1fr;
   }
 }

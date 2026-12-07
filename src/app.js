@@ -236,6 +236,7 @@ export function initApp() {
   const renameClientBtn = document.getElementById('rename-client-btn');
   const deleteClientBtn = document.getElementById('delete-client-btn');
   const yearSelect = document.getElementById('year-select');
+  const monthSelect = document.getElementById('month-select');
   const loadSampleBtn = document.getElementById('load-sample-btn');
 
   const clientEditorForm = document.getElementById('client-editor-form');
@@ -243,30 +244,33 @@ export function initApp() {
   const clientEditorInput = document.getElementById('client-editor-input');
   const clientEditorCancel = document.getElementById('client-editor-cancel');
 
-  const monthNav = document.getElementById('month-nav');
-  const kpiInicial = document.getElementById('kpi-inicial');
+  const kpiPatrimonio = document.getElementById('kpi-patrimonio');
   const kpiRendimento2 = document.getElementById('kpi-rendimento-2');
   const kpiRendimento4 = document.getElementById('kpi-rendimento-4');
-  const kpiGanho = document.getElementById('kpi-ganho');
-  const kpiFinal = document.getElementById('kpi-final');
+  const kpiContagem = document.getElementById('kpi-contagem');
 
   const monthTitle = document.getElementById('month-title');
   const monthCount = document.getElementById('month-count');
   const entryForm = document.getElementById('entry-form');
   const entryInstituicao = document.getElementById('entry-instituicao');
-  const entrySaldo = document.getElementById('entry-saldo');
-  const entryRendimento = document.getElementById('entry-rendimento');
+  const instituicoesDatalist = document.getElementById('instituicoes-datalist');
+  const entryFundo = document.getElementById('entry-fundo');
+  const entryValor = document.getElementById('entry-valor');
+  const entryRetorno = document.getElementById('entry-retorno');
   const entrySubmitBtn = document.getElementById('entry-submit-btn');
   const entryCancelBtn = document.getElementById('entry-cancel-btn');
   const formError = document.getElementById('form-error');
   const entriesTbody = document.getElementById('entries-tbody');
   const entriesTfoot = document.getElementById('entries-tfoot');
 
+  const institutionsCount = document.getElementById('institutions-count');
+  const institutionsTbody = document.getElementById('institutions-tbody');
+  const institutionsTfoot = document.getElementById('institutions-tfoot');
+
   const annualTitle = document.getElementById('annual-title');
   const annualMonthsCount = document.getElementById('annual-months-count');
   const annualRendimento2 = document.getElementById('annual-rendimento-2');
   const annualRendimento4 = document.getElementById('annual-rendimento-4');
-  const annualGanho = document.getElementById('annual-ganho');
   const annualTbody = document.getElementById('annual-tbody');
 
   function showFormError(message) {
@@ -302,16 +306,15 @@ export function initApp() {
     clientEditorInput.value = '';
   }
 
-  function renderTopSelectors() {
+  function renderTopSelectors(activeClientId) {
     const clients = store.getClients();
-    const active = store.getActiveClient();
 
     clientSelect.innerHTML = '';
     for (const c of clients) {
       const opt = document.createElement('option');
       opt.value = c.id;
       opt.textContent = c.name;
-      if (active && c.id === active.id) {
+      if (c.id === activeClientId) {
         opt.selected = true;
       }
       clientSelect.appendChild(opt);
@@ -332,62 +335,39 @@ export function initApp() {
       }
       yearSelect.appendChild(opt);
     }
+
+    monthSelect.value = String(selectedMonth);
   }
 
-  function renderMonthNav(activeClientId) {
-    const filledMonths = new Set(store.getMonthsWithEntries(activeClientId, selectedYear));
-    monthNav.innerHTML = '';
-
-    for (let m = 1; m <= 12; m += 1) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'month-btn';
-      btn.dataset.month = String(m);
-      btn.textContent = MONTH_SHORT_NAMES[m - 1];
-      if (filledMonths.has(m)) {
-        btn.classList.add('has-entries');
-      }
-      if (m === selectedMonth) {
-        btn.classList.add('is-active');
-      }
-      btn.addEventListener('click', () => {
-        selectedMonth = m;
-        resetEntryForm();
-        attachNumericMask(entrySaldo, {
-    allowNegative: false,
-    minDecimals: 2,
-    maxDecimals: 2
-  });
-
-  attachNumericMask(entryRendimento, {
-    allowNegative: true,
-    minDecimals: 2,
-    maxDecimals: 4
-  });
-
-  render();
-      });
-      monthNav.appendChild(btn);
+  function renderInstitutionSuggestions(activeClientId) {
+    const uniqueBanks = store.getUniqueInstitutions(activeClientId);
+    instituicoesDatalist.innerHTML = '';
+    for (const bank of uniqueBanks) {
+      const opt = document.createElement('option');
+      opt.value = bank;
+      instituicoesDatalist.appendChild(opt);
     }
   }
 
   function renderMonthSection(activeClientId) {
     const entries = store.getEntries(activeClientId, selectedYear, selectedMonth);
     const resumo = consolidarMes(entries);
-    const pct = formatPercentPair(resumo.rendimentoConsolidadoPct);
+    const pct = formatPercentPair(resumo.retornoConsolidadoPct);
+    const signClassTotal = getSignClass(resumo.retornoConsolidadoPct);
 
-    kpiInicial.textContent = formatBRL(resumo.patrimonioInicialTotal);
+    kpiPatrimonio.textContent = formatBRL(resumo.patrimonioTotal);
     kpiRendimento2.textContent = pct.short;
-    kpiRendimento2.className = `kpi-value ${getSignClass(resumo.rendimentoConsolidadoPct)}`.trim();
+    kpiRendimento2.className = `kpi-value ${signClassTotal}`.trim();
     kpiRendimento4.textContent = `(${pct.exact})`;
 
-    kpiGanho.textContent = formatBRL(resumo.ganhoTotalMes);
-    kpiGanho.className = `kpi-value mono ${getSignClass(resumo.ganhoTotalMes)}`.trim();
-    kpiFinal.textContent = formatBRL(resumo.patrimonioFinalTotal);
+    const numBancos = resumo.instituicoes.length;
+    const numFundos = resumo.itens.length;
+    const bancoLabel = numBancos === 1 ? '1 banco' : `${numBancos} bancos`;
+    const fundoLabel = numFundos === 1 ? '1 fundo' : `${numFundos} fundos`;
+    kpiContagem.textContent = `${bancoLabel} · ${fundoLabel}`;
 
     monthTitle.textContent = `Lançamentos — ${MONTH_FULL_NAMES[selectedMonth - 1]} ${selectedYear}`;
-    monthCount.textContent =
-      resumo.itens.length === 1 ? '1 instituição' : `${resumo.itens.length} instituições`;
+    monthCount.textContent = fundoLabel;
 
     entriesTbody.innerHTML = '';
     entriesTfoot.innerHTML = '';
@@ -395,96 +375,123 @@ export function initApp() {
     if (resumo.itens.length === 0) {
       const tr = document.createElement('tr');
       const td = document.createElement('td');
-      td.colSpan = 7;
+      td.colSpan = 6;
       td.className = 'empty-row';
-      td.textContent = 'Nenhum lançamento neste mês. Adicione uma instituição acima ou carregue a carteira de teste.';
+      td.textContent = 'Nenhum fundo lançado neste mês. Adicione um lançamento acima ou carregue a carteira demo.';
       tr.appendChild(td);
       entriesTbody.appendChild(tr);
-      return;
+    } else {
+      for (const item of resumo.itens) {
+        const tr = document.createElement('tr');
+        const itemPct = formatPercentPair(item.retornoPct);
+        const pesoPct = formatPercentPair(item.pesoCarteiraPct);
+        const signClass = getSignClass(item.retornoPct);
+
+        tr.appendChild(createTextCell(item.instituicao));
+        tr.appendChild(createTextCell(item.fundo));
+        tr.appendChild(createTextCell(formatBRL(item.valor), 'num'));
+        tr.appendChild(createTextCell(pesoPct.short, 'num'));
+        tr.appendChild(createTextCell(itemPct.short, `num ${signClass}`.trim()));
+
+        const actionsTd = document.createElement('td');
+        actionsTd.className = 'actions-col';
+        const actionsWrap = document.createElement('div');
+        actionsWrap.className = 'row-actions';
+
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'btn btn-sm';
+        editBtn.textContent = 'Editar';
+        editBtn.addEventListener('click', () => {
+          editingEntryId = item.id;
+          entryInstituicao.value = item.instituicao;
+          entryFundo.value = item.fundo;
+          entryValor.value = formatNumberForInput(item.valor, {
+            allowNegative: false,
+            minDecimals: 2,
+            maxDecimals: 2
+          });
+          entryRetorno.value = formatNumberForInput(item.retornoPct, {
+            allowNegative: true,
+            minDecimals: 2,
+            maxDecimals: 4
+          });
+          entrySubmitBtn.textContent = 'Salvar';
+          entryCancelBtn.classList.remove('is-hidden');
+          showFormError('');
+          entryInstituicao.focus();
+        });
+
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'btn btn-sm btn-danger';
+        removeBtn.textContent = 'Excluir';
+        removeBtn.addEventListener('click', () => {
+          if (editingEntryId === item.id) {
+            resetEntryForm();
+          }
+          store.removeEntry(selectedYear, selectedMonth, item.id);
+          render();
+        });
+
+        actionsWrap.appendChild(editBtn);
+        actionsWrap.appendChild(removeBtn);
+        actionsTd.appendChild(actionsWrap);
+        tr.appendChild(actionsTd);
+        entriesTbody.appendChild(tr);
+      }
+
+      const totalTr = document.createElement('tr');
+      totalTr.appendChild(createTextCell('Total da Carteira'));
+      totalTr.appendChild(createTextCell(fundoLabel));
+      totalTr.appendChild(createTextCell(formatBRL(resumo.patrimonioTotal), 'num'));
+      totalTr.appendChild(createTextCell('100,00%', 'num'));
+      totalTr.appendChild(
+        createTextCell(`${pct.short} (${pct.exact})`, `num ${signClassTotal}`.trim())
+      );
+      totalTr.appendChild(createTextCell('', 'actions-col'));
+      entriesTfoot.appendChild(totalTr);
     }
 
-    for (const item of resumo.itens) {
+    institutionsCount.textContent = bancoLabel;
+    institutionsTbody.innerHTML = '';
+    institutionsTfoot.innerHTML = '';
+
+    if (resumo.instituicoes.length === 0) {
       const tr = document.createElement('tr');
-      const itemPct = formatPercentPair(item.rendimentoPct);
-      const pesoPct = formatPercentPair(item.pesoCarteiraPct);
-      const signClass = getSignClass(item.rendimentoPct);
+      const td = document.createElement('td');
+      td.colSpan = 5;
+      td.className = 'empty-row';
+      td.textContent = 'Nenhuma instituição consolidada neste mês.';
+      tr.appendChild(td);
+      institutionsTbody.appendChild(tr);
+    } else {
+      for (const inst of resumo.instituicoes) {
+        const tr = document.createElement('tr');
+        const instPct = formatPercentPair(inst.retornoConsolidadoPct);
+        const instPeso = formatPercentPair(inst.pesoCarteiraPct);
+        const signClass = getSignClass(inst.retornoConsolidadoPct);
 
-      tr.appendChild(createTextCell(item.instituicao));
-      tr.appendChild(createTextCell(pesoPct.short, 'num'));
-      tr.appendChild(createTextCell(formatBRL(item.saldoInicial), 'num'));
-      tr.appendChild(createTextCell(itemPct.short, `num ${signClass}`.trim()));
-      tr.appendChild(createTextCell(formatBRL(item.ganho), `num ${signClass}`.trim()));
-      tr.appendChild(createTextCell(formatBRL(item.saldoFinal), 'num'));
+        tr.appendChild(createTextCell(inst.instituicao));
+        tr.appendChild(createTextCell(String(inst.quantidadeFundos), 'num'));
+        tr.appendChild(createTextCell(formatBRL(inst.patrimonioTotal), 'num'));
+        tr.appendChild(createTextCell(instPeso.short, 'num'));
+        tr.appendChild(
+          createTextCell(`${instPct.short} (${instPct.exact})`, `num ${signClass}`.trim())
+        );
+        institutionsTbody.appendChild(tr);
+      }
 
-      const actionsTd = document.createElement('td');
-      actionsTd.className = 'actions-col';
-      const actionsWrap = document.createElement('div');
-      actionsWrap.className = 'row-actions';
-
-      const editBtn = document.createElement('button');
-      editBtn.type = 'button';
-      editBtn.className = 'btn btn-sm';
-      editBtn.textContent = 'Editar';
-      editBtn.addEventListener('click', () => {
-        editingEntryId = item.id;
-        entryInstituicao.value = item.instituicao;
-        entrySaldo.value = formatNumberForInput(item.saldoInicial, {
-          allowNegative: false,
-          minDecimals: 2,
-          maxDecimals: 2
-        });
-        entryRendimento.value = formatNumberForInput(item.rendimentoPct, {
-          allowNegative: true,
-          minDecimals: 2,
-          maxDecimals: 4
-        });
-        entrySubmitBtn.textContent = 'Salvar';
-        entryCancelBtn.classList.remove('is-hidden');
-        showFormError('');
-        entryInstituicao.focus();
-      });
-
-      const removeBtn = document.createElement('button');
-      removeBtn.type = 'button';
-      removeBtn.className = 'btn btn-sm btn-danger';
-      removeBtn.textContent = 'Remover';
-      removeBtn.addEventListener('click', () => {
-        if (editingEntryId === item.id) {
-          resetEntryForm();
-        }
-        store.removeEntry(selectedYear, selectedMonth, item.id);
-        attachNumericMask(entrySaldo, {
-    allowNegative: false,
-    minDecimals: 2,
-    maxDecimals: 2
-  });
-
-  attachNumericMask(entryRendimento, {
-    allowNegative: true,
-    minDecimals: 2,
-    maxDecimals: 4
-  });
-
-  render();
-      });
-
-      actionsWrap.appendChild(editBtn);
-      actionsWrap.appendChild(removeBtn);
-      actionsTd.appendChild(actionsWrap);
-      tr.appendChild(actionsTd);
-      entriesTbody.appendChild(tr);
+      const totalInstTr = document.createElement('tr');
+      totalInstTr.appendChild(createTextCell('Total Consolidado'));
+      totalInstTr.appendChild(createTextCell(String(numFundos), 'num'));
+      totalInstTr.appendChild(createTextCell(formatBRL(resumo.patrimonioTotal), 'num'));
+      totalInstTr.appendChild(createTextCell('100,00%', 'num'));
+      totalInstTr.appendChild(
+        createTextCell(`${pct.short} (${pct.exact})`, `num ${signClassTotal}`.trim())
+      );
+      institutionsTfoot.appendChild(totalInstTr);
     }
-
-    const totalTr = document.createElement('tr');
-    const totalSign = getSignClass(resumo.rendimentoConsolidadoPct);
-    totalTr.appendChild(createTextCell('Consolidado'));
-    totalTr.appendChild(createTextCell('100,00%', 'num'));
-    totalTr.appendChild(createTextCell(formatBRL(resumo.patrimonioInicialTotal), 'num'));
-    totalTr.appendChild(createTextCell(`${pct.short} (${pct.exact})`, `num ${totalSign}`.trim()));
-    totalTr.appendChild(createTextCell(formatBRL(resumo.ganhoTotalMes), `num ${totalSign}`.trim()));
-    totalTr.appendChild(createTextCell(formatBRL(resumo.patrimonioFinalTotal), 'num'));
-    totalTr.appendChild(createTextCell('', 'actions-col'));
-    entriesTfoot.appendChild(totalTr);
   }
 
   function renderAnnualSection(activeClientId) {
@@ -503,20 +510,17 @@ export function initApp() {
     annualRendimento2.className = `annual-value ${signAnual}`.trim();
     annualRendimento4.textContent = `(${pctAnual.exact})`;
 
-    annualGanho.textContent = formatBRL(anual.ganhoAnualTotal);
-    annualGanho.className = `annual-value mono ${getSignClass(anual.ganhoAnualTotal)}`.trim();
-
     annualTbody.innerHTML = '';
     for (const row of anual.meses) {
       const tr = document.createElement('tr');
       tr.className = row.temLancamentos ? 'annual-row' : 'annual-row is-empty';
 
-      const pct = formatPercentPair(row.rendimentoConsolidadoPct);
-      const sign = row.temLancamentos ? getSignClass(row.rendimentoConsolidadoPct) : '';
+      const pct = formatPercentPair(row.retornoConsolidadoPct);
+      const sign = row.temLancamentos ? getSignClass(row.retornoConsolidadoPct) : '';
 
       tr.appendChild(createTextCell(MONTH_SHORT_NAMES[row.mes - 1]));
       tr.appendChild(
-        createTextCell(row.temLancamentos ? formatBRL(row.patrimonioInicialTotal) : '—', 'num')
+        createTextCell(row.temLancamentos ? formatBRL(row.patrimonioTotal) : '—', 'num')
       );
       tr.appendChild(
         createTextCell(
@@ -524,32 +528,11 @@ export function initApp() {
           `num ${sign}`.trim()
         )
       );
-      tr.appendChild(
-        createTextCell(
-          row.temLancamentos ? formatBRL(row.ganhoTotalMes) : '—',
-          `num ${sign}`.trim()
-        )
-      );
-      tr.appendChild(
-        createTextCell(row.temLancamentos ? formatBRL(row.patrimonioFinalTotal) : '—', 'num')
-      );
 
       tr.addEventListener('click', () => {
         selectedMonth = row.mes;
         resetEntryForm();
-        attachNumericMask(entrySaldo, {
-    allowNegative: false,
-    minDecimals: 2,
-    maxDecimals: 2
-  });
-
-  attachNumericMask(entryRendimento, {
-    allowNegative: true,
-    minDecimals: 2,
-    maxDecimals: 4
-  });
-
-  render();
+        render();
       });
 
       annualTbody.appendChild(tr);
@@ -557,10 +540,10 @@ export function initApp() {
   }
 
   function render() {
-    renderTopSelectors();
     const activeClient = store.getActiveClient();
     if (!activeClient) return;
-    renderMonthNav(activeClient.id);
+    renderTopSelectors(activeClient.id);
+    renderInstitutionSuggestions(activeClient.id);
     renderMonthSection(activeClient.id);
     renderAnnualSection(activeClient.id);
   }
@@ -569,37 +552,19 @@ export function initApp() {
     store.selectClient(event.target.value);
     closeClientEditor();
     resetEntryForm();
-    attachNumericMask(entrySaldo, {
-    allowNegative: false,
-    minDecimals: 2,
-    maxDecimals: 2
-  });
-
-  attachNumericMask(entryRendimento, {
-    allowNegative: true,
-    minDecimals: 2,
-    maxDecimals: 4
-  });
-
-  render();
+    render();
   });
 
   yearSelect.addEventListener('change', (event) => {
     selectedYear = Number(event.target.value);
     resetEntryForm();
-    attachNumericMask(entrySaldo, {
-    allowNegative: false,
-    minDecimals: 2,
-    maxDecimals: 2
+    render();
   });
 
-  attachNumericMask(entryRendimento, {
-    allowNegative: true,
-    minDecimals: 2,
-    maxDecimals: 4
-  });
-
-  render();
+  monthSelect.addEventListener('change', (event) => {
+    selectedMonth = Number(event.target.value);
+    resetEntryForm();
+    render();
   });
 
   newClientBtn.addEventListener('click', () => openClientEditor('create'));
@@ -620,19 +585,7 @@ export function initApp() {
     }
     closeClientEditor();
     resetEntryForm();
-    attachNumericMask(entrySaldo, {
-    allowNegative: false,
-    minDecimals: 2,
-    maxDecimals: 2
-  });
-
-  attachNumericMask(entryRendimento, {
-    allowNegative: true,
-    minDecimals: 2,
-    maxDecimals: 4
-  });
-
-  render();
+    render();
   });
 
   deleteClientBtn.addEventListener('click', () => {
@@ -641,38 +594,14 @@ export function initApp() {
     store.deleteClient(active.id);
     closeClientEditor();
     resetEntryForm();
-    attachNumericMask(entrySaldo, {
-    allowNegative: false,
-    minDecimals: 2,
-    maxDecimals: 2
-  });
-
-  attachNumericMask(entryRendimento, {
-    allowNegative: true,
-    minDecimals: 2,
-    maxDecimals: 4
-  });
-
-  render();
+    render();
   });
 
   loadSampleBtn.addEventListener('click', () => {
     store.loadSamplePortfolio(selectedYear, selectedMonth);
     closeClientEditor();
     resetEntryForm();
-    attachNumericMask(entrySaldo, {
-    allowNegative: false,
-    minDecimals: 2,
-    maxDecimals: 2
-  });
-
-  attachNumericMask(entryRendimento, {
-    allowNegative: true,
-    minDecimals: 2,
-    maxDecimals: 4
-  });
-
-  render();
+    render();
   });
 
   entryCancelBtn.addEventListener('click', resetEntryForm);
@@ -680,59 +609,54 @@ export function initApp() {
   entryForm.addEventListener('submit', (event) => {
     event.preventDefault();
     const instituicao = entryInstituicao.value.trim();
-    const saldoInicial = parseLocaleNumber(entrySaldo.value);
-    const rendimentoPct = parseLocaleNumber(entryRendimento.value);
+    const fundo = entryFundo.value.trim();
+    const valor = parseLocaleNumber(entryValor.value);
+    const retornoPct = parseLocaleNumber(entryRetorno.value);
 
     if (!instituicao) {
-      showFormError('Informe o nome da instituição.');
+      showFormError('Informe a Instituição (Banco).');
       return;
     }
-    if (!Number.isFinite(saldoInicial) || saldoInicial < 0) {
-      showFormError('Informe um Saldo Inicial válido (maior ou igual a zero).');
+    if (!fundo) {
+      showFormError('Informe o nome do Fundo.');
       return;
     }
-    if (!Number.isFinite(rendimentoPct)) {
-      showFormError('Informe um Rendimento (%) numérico válido (ex.: 1,15 ou -0,80).');
+    if (!Number.isFinite(valor) || valor < 0) {
+      showFormError('Informe um Valor (R$) válido (maior ou igual a zero).');
+      return;
+    }
+    if (!Number.isFinite(retornoPct)) {
+      showFormError('Informe um Retorno (%) numérico válido (ex.: 1,15 ou -0,80).');
       return;
     }
 
     if (editingEntryId) {
       store.updateEntry(selectedYear, selectedMonth, editingEntryId, {
         instituicao,
-        saldoInicial,
-        rendimentoPct
+        fundo,
+        valor,
+        retornoPct
       });
     } else {
       store.addEntry(selectedYear, selectedMonth, {
         instituicao,
-        saldoInicial,
-        rendimentoPct
+        fundo,
+        valor,
+        retornoPct
       });
     }
 
     resetEntryForm();
-    attachNumericMask(entrySaldo, {
+    render();
+  });
+
+  attachNumericMask(entryValor, {
     allowNegative: false,
     minDecimals: 2,
     maxDecimals: 2
   });
 
-  attachNumericMask(entryRendimento, {
-    allowNegative: true,
-    minDecimals: 2,
-    maxDecimals: 4
-  });
-
-  render();
-  });
-
-  attachNumericMask(entrySaldo, {
-    allowNegative: false,
-    minDecimals: 2,
-    maxDecimals: 2
-  });
-
-  attachNumericMask(entryRendimento, {
+  attachNumericMask(entryRetorno, {
     allowNegative: true,
     minDecimals: 2,
     maxDecimals: 4

@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Consolidador de Carteira por Instituição</title>
+  <title>Consolidador de Carteira por Instituição e Fundo</title>
   <link rel="stylesheet" href="./src/styles.css" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- 1. Barra Superior -->
+    <!-- 1. Barra Superior (com seletor dropdown de Mês) -->
     <header class="top-bar">
       <div class="top-bar-group">
         <div class="brand">CONSOLIDADOR</div>
@@ -28,8 +28,25 @@
           <span class="label-muted">Ano</span>
           <select id="year-select" aria-label="Selecionar ano"></select>
         </label>
+        <label class="field-inline" for="month-select">
+          <span class="label-muted">Mês</span>
+          <select id="month-select" name="month" aria-label="Selecionar mês">
+            <option value="1">Janeiro</option>
+            <option value="2">Fevereiro</option>
+            <option value="3">Março</option>
+            <option value="4">Abril</option>
+            <option value="5">Maio</option>
+            <option value="6">Junho</option>
+            <option value="7">Julho</option>
+            <option value="8">Agosto</option>
+            <option value="9">Setembro</option>
+            <option value="10">Outubro</option>
+            <option value="11">Novembro</option>
+            <option value="12">Dezembro</option>
+          </select>
+        </label>
         <button type="button" id="load-sample-btn" class="btn btn-subtle">
-          Carregar carteira de teste (XP/Bradesco/Itaú/BTG)
+          Carregar carteira demo (Multi-Fundos / Bancos)
         </button>
       </div>
     </header>
@@ -47,51 +64,60 @@
       <button type="button" id="client-editor-cancel" class="btn">Cancelar</button>
     </form>
 
-    <!-- 2. Navegador de 12 Meses -->
-    <nav id="month-nav" class="month-nav" aria-label="Navegação mensal"></nav>
-
-    <!-- 3. 4 Números Consolidados do Mês -->
+    <!-- 2. KPIs Consolidados do Mês -->
     <section id="month-kpis" class="kpi-grid" aria-label="Resumo consolidado do mês">
       <article class="kpi-card">
-        <span class="kpi-label">Patrimônio Inicial</span>
-        <strong id="kpi-inicial" class="kpi-value mono">R$ 0,00</strong>
+        <span class="kpi-label">Patrimônio Total</span>
+        <strong id="kpi-patrimonio" class="kpi-value mono">R$ 0,00</strong>
       </article>
       <article class="kpi-card">
-        <span class="kpi-label">Rendimento Consolidado</span>
+        <span class="kpi-label">Retorno Ponderado Consolidado</span>
         <div class="kpi-rate-row mono">
           <strong id="kpi-rendimento-2" class="kpi-value">0,00%</strong>
           <span id="kpi-rendimento-4" class="kpi-exact">(0,0000%)</span>
         </div>
       </article>
       <article class="kpi-card">
-        <span class="kpi-label">Ganho no Mês</span>
-        <strong id="kpi-ganho" class="kpi-value mono">R$ 0,00</strong>
-      </article>
-      <article class="kpi-card">
-        <span class="kpi-label">Patrimônio Final</span>
-        <strong id="kpi-final" class="kpi-value mono">R$ 0,00</strong>
+        <span class="kpi-label">Cobertura do Mês</span>
+        <strong id="kpi-contagem" class="kpi-value mono">0 bancos · 0 fundos</strong>
       </article>
     </section>
 
-    <!-- 4. Formulário Rápido + Tabela das Instituições do Mês -->
-    <section class="panel" aria-label="Lançamentos por instituição">
+    <!-- 3. Formulário de Fundo + Tabela de Lançamentos -->
+    <section class="panel" aria-label="Lançamentos por instituição e fundo">
       <div class="panel-header">
         <h2 id="month-title" class="panel-title">Lançamentos</h2>
-        <span id="month-count" class="label-muted mono">0 instituições</span>
+        <span id="month-count" class="label-muted mono">0 fundos</span>
       </div>
 
       <form id="entry-form" class="entry-form" autocomplete="off">
         <label class="field-stack">
-          <span class="label-muted">Instituição</span>
-          <input id="entry-instituicao" type="text" placeholder="Ex.: XP, BTG, Itaú" required />
+          <span class="label-muted">Instituição (Banco)</span>
+          <input
+            id="entry-instituicao"
+            type="text"
+            list="instituicoes-datalist"
+            placeholder="Ex.: Safra, BTG, Itaú, XP"
+            required
+          />
+          <datalist id="instituicoes-datalist"></datalist>
         </label>
         <label class="field-stack">
-          <span class="label-muted">Saldo Inicial (R$)</span>
-          <input id="entry-saldo" type="text" inputmode="decimal" placeholder="Ex.: 3.000.000,00" required />
+          <span class="label-muted">Fundo</span>
+          <input
+            id="entry-fundo"
+            type="text"
+            placeholder="Ex.: Kinea Alpes, Safra Prev Soberano"
+            required
+          />
         </label>
         <label class="field-stack">
-          <span class="label-muted">Rendimento do Mês (%)</span>
-          <input id="entry-rendimento" type="text" inputmode="decimal" placeholder="Ex.: 1,15 ou -0,80" required />
+          <span class="label-muted">Valor (R$)</span>
+          <input id="entry-valor" type="text" inputmode="decimal" placeholder="Ex.: 3.000.000,00" required />
+        </label>
+        <label class="field-stack">
+          <span class="label-muted">Retorno (%)</span>
+          <input id="entry-retorno" type="text" inputmode="decimal" placeholder="Ex.: 1,15 ou -0,80" required />
         </label>
         <div class="entry-actions">
           <button type="submit" id="entry-submit-btn" class="btn btn-primary">Adicionar</button>
@@ -104,12 +130,11 @@
         <table class="data-table">
           <thead>
             <tr>
-              <th>Instituição</th>
+              <th>Instituição (Banco)</th>
+              <th>Fundo</th>
+              <th class="num">Valor (R$)</th>
               <th class="num">Peso (%)</th>
-              <th class="num">Saldo Inicial (R$)</th>
-              <th class="num">Rendimento (%)</th>
-              <th class="num">Ganho (R$)</th>
-              <th class="num">Saldo Final (R$)</th>
+              <th class="num">Retorno (%)</th>
               <th class="actions-col">Ações</th>
             </tr>
           </thead>
@@ -119,7 +144,31 @@
       </div>
     </section>
 
-    <!-- 5. Bloco Histórico Anual -->
+    <!-- 4. Resumo Consolidado Agrupado por Banco -->
+    <section class="panel" aria-label="Resumo consolidado por instituição">
+      <div class="panel-header">
+        <h2 class="panel-title">Consolidado por Instituição (Banco)</h2>
+        <span id="institutions-count" class="label-muted mono">0 bancos</span>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Instituição (Banco)</th>
+              <th class="num">Fundos</th>
+              <th class="num">Patrimônio (R$)</th>
+              <th class="num">Peso (%)</th>
+              <th class="num">Retorno Consolidado (%)</th>
+            </tr>
+          </thead>
+          <tbody id="institutions-tbody"></tbody>
+          <tfoot id="institutions-tfoot"></tfoot>
+        </table>
+      </div>
+    </section>
+
+    <!-- 5. Histórico Anual Percentual -->
     <section id="annual-history" class="panel" aria-label="Histórico anual">
       <div class="panel-header annual-header">
         <div>
@@ -128,15 +177,11 @@
         </div>
         <div class="annual-summary">
           <div class="annual-metric">
-            <span class="label-muted">Rendimento Anual Composto</span>
+            <span class="label-muted">Retorno Anual Composto</span>
             <div class="kpi-rate-row mono">
               <strong id="annual-rendimento-2" class="annual-value">0,00%</strong>
               <span id="annual-rendimento-4" class="kpi-exact">(0,0000%)</span>
             </div>
-          </div>
-          <div class="annual-metric">
-            <span class="label-muted">Ganho Financeiro Anual</span>
-            <strong id="annual-ganho" class="annual-value mono">R$ 0,00</strong>
           </div>
         </div>
       </div>
@@ -146,10 +191,8 @@
           <thead>
             <tr>
               <th>Mês</th>
-              <th class="num">Patrimônio Inicial (R$)</th>
-              <th class="num">Rendimento (%)</th>
-              <th class="num">Ganho no Mês (R$)</th>
-              <th class="num">Patrimônio Final (R$)</th>
+              <th class="num">Patrimônio Total (R$)</th>
+              <th class="num">Retorno Consolidado (%)</th>
             </tr>
           </thead>
           <tbody id="annual-tbody"></tbody>
