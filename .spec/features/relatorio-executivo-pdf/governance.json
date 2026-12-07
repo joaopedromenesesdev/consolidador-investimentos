@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "large": false,
+  "domains": [],
+  "decisions": [
+    {
+      "conflictId": "impacto:consolidacao-mensal-anual",
+      "choice": "prosseguir",
+      "answer": "Redesenhar completamente o layout do Relatório Executivo em PDF (A4) padrão Private Banking / Wealth Management, corrigindo o sinal negativo do Alpha e mantendo 100% de aderência a P-001, P-002 e P-003.",
+      "source": "Solicitação explícita do usuário no chat da sessão 18ce2067-2a3b-44cb-950f-5fd2f0773632 (2026-12-07)",
+      "fingerprint": "a00e8d86a43104ee81195f217186b158551fde231444dc75f91e5254b4e206c5",
+      "ownFingerprint": "cc51194021581cb5c6bbe2c3a05ab9c7648cb5169597034fb6c6b89362c5049b",
+      "conflictFingerprint": "0ed7afd422c244de8314cb405653ff6a4e1f188c26c9e2dcd9eb126eb7205343",
+      "answeredAt": "2026-12-07T15:20:32.339Z"
+    },
+    {
+      "conflictId": "impacto:evolucao-glass-box-benchmarks",
+      "choice": "prosseguir",
+      "answer": "Redesenhar completamente o layout do Relatório Executivo em PDF (A4) com gráficos SVG puros, correção do sinal negativo de Alpha, nowrap/tabular-nums e histórico anual sem meses vazios mantendo @media print.",
+      "source": "Solicitação explícita do usuário no chat da sessão 18ce2067-2a3b-44cb-950f-5fd2f0773632 (2026-12-07)",
+      "fingerprint": "a00e8d86a43104ee81195f217186b158551fde231444dc75f91e5254b4e206c5",
+      "ownFingerprint": "cc51194021581cb5c6bbe2c3a05ab9c7648cb5169597034fb6c6b89362c5049b",
+      "conflictFingerprint": "d8cd67cad99a2f2a68cfe4465a0ea04e6ef4e670f012b36461c33ddeff020e8e",
+      "answeredAt": "2026-12-07T15:20:32.483Z"
+    }
+  ],
+  "clientRequest": "",
+  "review": {
+    "summary": "Revisão semântica de consolidacao-mensal-anual, evolucao-glass-box-benchmarks e constituicao.md: o redesign do Relatório Executivo A4 isola toda a apresentação de impressão em src/domain/report.js (puro) e #executive-print-report (@media print), preservando 100% da interface dark em tela, todos os testes anteriores (18/18) e P-001/P-002/P-003.",
+    "reviewer": "Antigravity (sessão 18ce2067-2a3b-44cb-950f-5fd2f0773632)",
+    "conflicts": [
+      {
+        "id": "impacto:consolidacao-mensal-anual",
+        "automatic": true,
+        "feature": "consolidacao-mensal-anual",
+        "summary": "A mudança interfere no domínio da feature consolidacao-mensal-anual.",
+        "files": [
+          "index.html",
+          "src/app.js",
+          "src/styles.css"
+        ],
+        "domains": [],
+        "rule": ".spec/features/consolidacao-mensal-anual/spec.md"
+      },
+      {
+        "id": "impacto:evolucao-glass-box-benchmarks",
+        "automatic": true,
+        "feature": "evolucao-glass-box-benchmarks",
+        "summary": "A mudança interfere no domínio da feature evolucao-glass-box-benchmarks.",
+        "files": [
+          "index.html",
+          "src/app.js",
+          "src/styles.css"
+        ],
+        "domains": [],
+        "rule": ".spec/features/evolucao-glass-box-benchmarks/spec.md"
+      }
+    ],
+    "fingerprint": "a00e8d86a43104ee81195f217186b158551fde231444dc75f91e5254b4e206c5",
+    "ownFingerprint": "cc51194021581cb5c6bbe2c3a05ab9c7648cb5169597034fb6c6b89362c5049b",
+    "reviewedAt": "2026-12-07T15:20:32.190Z",
+    "documents": [
+      ".spec/features/consolidacao-mensal-anual/spec.md",
+      ".spec/features/consolidacao-mensal-anual/tasks.md",
+      ".spec/features/evolucao-glass-box-benchmarks/spec.md",
+      ".spec/features/evolucao-glass-box-benchmarks/tasks.md",
+      ".spec/features/relatorio-executivo-pdf/spec.md",
+      ".spec/features/relatorio-executivo-pdf/tasks.md",
+      ".spec/constituicao.md",
+      "onpspec.config.json"
+    ]
+  }
+}

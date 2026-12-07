@@ -8,8 +8,9 @@ Aplicação web em **HTML5, CSS3 e JavaScript ES Modules puro** (zero dependênc
 - `src/domain/calculator.js`: motor de cálculo financeiro 100% puro (aritmética em centavos/BigInt, agrupamento por instituição e classe, benchmarks CDI/IPCA, atribuição, Raio-X, Gross-Up, alertas de concentração, simulador de taxa em previdência).
 - `src/domain/storage.js`: gerenciador puro de estado multi-cliente, benchmarks mensais, configurações, migração retrocompatível, clonar mês anterior e backup JSON portátil via adaptador injetado.
 - `src/domain/importer.js`: parser puro de colagem Excel/TSV/CSV e gerador de exportação CSV `pt-BR`.
+- `src/domain/report.js`: gerador puro do Relatório Executivo A4 (2 páginas padrão Private Banking) com gráficos vetoriais SVG puros (Donut de Alocação e Barras Horizontais vs. CDI).
 - `src/app.js`: camada de UI e orquestração (injeta `localStorage`, máscaras `pt-BR`, eventos e renderização).
-- `src/styles.css`: tema escuro ultra minimalista conforme `.agents/rules/ui-minimal-dark.md` + estilos `@media print`.
+- `src/styles.css`: tema escuro ultra minimalista conforme `.agents/rules/ui-minimal-dark.md` + estilos `@media print` A4 Private Banking.
 - `tests/*.test.js`: testes automatizados (`node:test`) com tags `@spec:AC-xxx` e `@principle:P-003`.
 
 ## Comandos
@@ -17,6 +18,7 @@ Aplicação web em **HTML5, CSS3 e JavaScript ES Modules puro** (zero dependênc
 - Verificação de specs:
   - `node .agents/skills/onp-spec-driven/scripts/onp-spec.mjs verify consolidacao-mensal-anual`
   - `node .agents/skills/onp-spec-driven/scripts/onp-spec.mjs verify evolucao-glass-box-benchmarks`
+  - `node .agents/skills/onp-spec-driven/scripts/onp-spec.mjs verify relatorio-executivo-pdf`
 - Auditoria CI: `node .agents/skills/onp-spec-driven/scripts/onp-spec.mjs audit --ci`
 
 ## Regras Obrigatórias

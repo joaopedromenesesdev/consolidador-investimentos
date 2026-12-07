@@ -1,0 +1,84 @@
+{
+  "version": 2,
+  "engine": ".agents/skills/onp-spec-driven/scripts/onp-spec.mjs",
+  "config": {
+    "maxParalelas": 3,
+    "model": null,
+    "esforco": "medium",
+    "permissionMode": "acceptEdits",
+    "allowedTools": null,
+    "sandbox": "workspace-write",
+    "quotaCommand": null,
+    "modelsCommand": null,
+    "notifications": {
+      "enabled": false,
+      "command": null
+    },
+    "quota": {
+      "thresholdPercent": 5,
+      "pollIntervalMs": 60000
+    }
+  },
+  "testCommand": "node --test --test-reporter=tap tests/**/*.test.js",
+  "runId": "Consolidador_investimento-relatorio-executivo-pdf-mxdetpfv-e8000581",
+  "feature": "relatorio-executivo-pdf",
+  "agent": "antigravity",
+  "modo": "sequencial",
+  "paralelizar": null,
+  "modeloForcado": null,
+  "esforcoForcado": null,
+  "geradoEm": "2026-12-07 15:13",
+  "createdAt": "2026-12-07T15:13:08.107Z",
+  "branchTrabalho": "spec/relatorio-executivo-pdf",
+  "baseDir": ".spec/features/relatorio-executivo-pdf",
+  "artifactDir": ".spec/features/relatorio-executivo-pdf",
+  "specDir": ".spec",
+  "repoName": "Consolidador_investimento",
+  "logsDir": "../onp-worktrees/Consolidador_investimento-relatorio-executivo-pdf-logs",
+  "ondas": [],
+  "faixas": [],
+  "sequenciais": [
+    {
+      "id": "T-008",
+      "titulo": "Criar motor puro de relatório executivo e gráficos SVG em src/domain/report.js",
+      "modelo": null,
+      "esforco": "medium",
+      "arquivos": [
+        "src/domain/report.js",
+        "tests/report.test.js"
+      ],
+      "refs": [
+        "US-010",
+        "US-011",
+        "AC-019",
+        "AC-020",
+        "AC-021",
+        "AC-022"
+      ],
+      "prompt": "Você executa UMA tarefa da feature \"relatorio-executivo-pdf\" (fluxo onp-spec, spec-anchored).\nLeia primeiro: .spec/features/relatorio-executivo-pdf/spec.md, .spec/features/relatorio-executivo-pdf/tasks.md e .spec/constituicao.md.\n\nSua tarefa (somente ela):\nT-008 — \"Criar motor puro de relatório executivo e gráficos SVG em src/domain/report.js\"\n  critérios/refs: AC-019 (Sinal negativo explícito no Alpha e formatação tabular sem quebra), AC-020 (Gráficos vetoriais SVG puros: Donut de Alocação e Barras Horizontais vs. CDI), AC-021 (Página 1 e Página 2 com quebra controlada, filtro de meses ativos e omissão de total redundante de classe), AC-022 (Regras CSS `@page` A4, preservação de cores exatas na impressão e zero dependências externas)\n  arquivos permitidos (e seus testes): src/domain/report.js, tests/report.test.js\n  mensagem de commit: \"T-008 relatorio-executivo-pdf: Criar motor puro de relatório executivo e gráficos SVG em src/domain/report.js\"\n\nRegras inegociáveis:\n- Todo critério de aceite referenciado vira teste com @spec:AC-xxx no título.\n- NUNCA enfraqueça, pule (skip/todo) ou apague um teste para passar — teste pulado não é prova e o audit acusa.\n- Rode os testes localmente com `node --test --test-reporter=tap tests/**/*.test.js` até passarem.\n- NÃO edite tasks.md, NÃO rode onp-spec verify/audit e NÃO toque em outras tarefas — o orquestrador cuida disso.\n- Specs, PRDs, ADRs, TDDs e documentos existentes são somente leitura. Nunca reformate, migre ou sobrescreva esses arquivos; mudanças de requisito exigem uma proposta separada e resposta do cliente.\n- Leia PRD, ADR, design.md e research.md quando existirem; pare e solicite decisão nativa se houver conflito de domínio/requisito/decisão. Nunca decida conflitos em headless.\n- Ao retomar após limite, inspecione git diff/log e continue o trabalho parcial sem repetir operações já concluídas.\n- Ao final de CADA tarefa: `git add` só no que você tocou e um commit próprio."
+    },
+    {
+      "id": "T-009",
+      "titulo": "Integrar layout editorial A4 em 2 páginas em index.html, src/styles.css e src/app.js",
+      "modelo": null,
+      "esforco": "medium",
+      "arquivos": [
+        "index.html",
+        "src/styles.css",
+        "src/app.js",
+        "tests/report.test.js"
+      ],
+      "refs": [
+        "US-010",
+        "US-011",
+        "AC-019",
+        "AC-021",
+        "AC-022"
+      ],
+      "prompt": "Você executa UMA tarefa da feature \"relatorio-executivo-pdf\" (fluxo onp-spec, spec-anchored).\nLeia primeiro: .spec/features/relatorio-executivo-pdf/spec.md, .spec/features/relatorio-executivo-pdf/tasks.md e .spec/constituicao.md.\n\nSua tarefa (somente ela):\nT-009 — \"Integrar layout editorial A4 em 2 páginas em index.html, src/styles.css e src/app.js\"\n  critérios/refs: AC-019 (Sinal negativo explícito no Alpha e formatação tabular sem quebra), AC-021 (Página 1 e Página 2 com quebra controlada, filtro de meses ativos e omissão de total redundante de classe), AC-022 (Regras CSS `@page` A4, preservação de cores exatas na impressão e zero dependências externas)\n  arquivos permitidos (e seus testes): index.html, src/styles.css, src/app.js, tests/report.test.js\n  mensagem de commit: \"T-009 relatorio-executivo-pdf: Integrar layout editorial A4 em 2 páginas em index.html, src/styles.css e src/app.js\"\n\nRegras inegociáveis:\n- Todo critério de aceite referenciado vira teste com @spec:AC-xxx no título.\n- NUNCA enfraqueça, pule (skip/todo) ou apague um teste para passar — teste pulado não é prova e o audit acusa.\n- Rode os testes localmente com `node --test --test-reporter=tap tests/**/*.test.js` até passarem.\n- NÃO edite tasks.md, NÃO rode onp-spec verify/audit e NÃO toque em outras tarefas — o orquestrador cuida disso.\n- Specs, PRDs, ADRs, TDDs e documentos existentes são somente leitura. Nunca reformate, migre ou sobrescreva esses arquivos; mudanças de requisito exigem uma proposta separada e resposta do cliente.\n- Leia PRD, ADR, design.md e research.md quando existirem; pare e solicite decisão nativa se houver conflito de domínio/requisito/decisão. Nunca decida conflitos em headless.\n- Ao retomar após limite, inspecione git diff/log e continue o trabalho parcial sem repetir operações já concluídas.\n- Ao final de CADA tarefa: `git add` só no que você tocou e um commit próprio."
+    }
+  ],
+  "concluidas": [],
+  "avisos": [],
+  "sourceFingerprint": "57ae13c6c11b8ea314d1c9b417e7569d243a08f052cf23b45756ef019fa0e4cb"
+}

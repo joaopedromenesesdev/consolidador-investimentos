@@ -1,0 +1,37 @@
+{
+  "feature": "relatorio-executivo-pdf",
+  "timestamp": "2026-12-07T15:20:34.235Z",
+  "gitRev": "a121072",
+  "command": "node --test --test-reporter=tap tests/**/*.test.js",
+  "reporter": "tap",
+  "exitCode": 0,
+  "testsParsed": 22,
+  "results": {
+    "AC-019": {
+      "status": "pass",
+      "testName": "@spec:AC-019 @principle:P-003 Sinal negativo explícito do Alpha (-0,01 p.p. / -1 bps) e formatação tabular sem quebra",
+      "method": "tap"
+    },
+    "AC-020": {
+      "status": "pass",
+      "testName": "@spec:AC-020 @principle:P-003 Gráficos vetoriais SVG puros: Donut de Alocação e Barras Horizontais vs. CDI",
+      "method": "tap"
+    },
+    "AC-021": {
+      "status": "pass",
+      "testName": "@spec:AC-021 Relatório A4 em 2 páginas filtra meses vazios no histórico anual e omite Total por Classe quando há apenas 1 classe",
+      "method": "tap"
+    },
+    "AC-022": {
+      "status": "pass",
+      "testName": "@spec:AC-022 Regras CSS @page A4, print-color-adjust exact, nowrap/tabular-nums e container exclusivo de impressão",
+      "method": "tap"
+    }
+  },
+  "principles": {
+    "P-003": {
+      "status": "pass",
+      "testName": "@spec:AC-010 @principle:P-003 Consolidado por Classe de Ativo calcula patrimônio, pesos (100%), retorno ponderado e separa movimentação líquida"
+    }
+  }
+}

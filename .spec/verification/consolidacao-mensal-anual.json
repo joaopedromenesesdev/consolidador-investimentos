@@ -1,11 +1,11 @@
 {
   "feature": "consolidacao-mensal-anual",
-  "timestamp": "2026-12-07T03:35:38.555Z",
-  "gitRev": "b15aa15",
+  "timestamp": "2026-12-07T15:20:32.996Z",
+  "gitRev": "a121072",
   "command": "node --test --test-reporter=tap tests/**/*.test.js",
   "reporter": "tap",
   "exitCode": 0,
-  "testsParsed": 18,
+  "testsParsed": 22,
   "results": {
     "AC-001": {
       "status": "pass",
