@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "sinais": {
+    "REVISAO_IMPACTO_PENDENTE::evolucao-glass-box-benchmarks::.spec\\features\\evolucao-glass-box-benchmarks\\governance.json": {
+      "codigo": "REVISAO_IMPACTO_PENDENTE",
+      "feature": "evolucao-glass-box-benchmarks",
+      "ref": ".spec\\features\\evolucao-glass-box-benchmarks\\governance.json",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-07T03:35:52.362Z",
+      "ultimaVez": "2026-12-07T03:35:52.363Z",
+      "gitRev": "b15aa15"
+    },
+    "DECISAO_CLIENTE_PENDENTE::evolucao-glass-box-benchmarks::.spec\\features\\evolucao-glass-box-benchmarks\\governance.json": {
+      "codigo": "DECISAO_CLIENTE_PENDENTE",
+      "feature": "evolucao-glass-box-benchmarks",
+      "ref": ".spec\\features\\evolucao-glass-box-benchmarks\\governance.json",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-07T03:35:52.363Z",
+      "ultimaVez": "2026-12-07T03:35:52.363Z",
+      "gitRev": "b15aa15"
+    }
+  }
+}

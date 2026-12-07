@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "large": false,
+  "domains": [],
+  "decisions": [
+    {
+      "conflictId": "impacto:consolidacao-mensal-anual",
+      "choice": "prosseguir",
+      "answer": "Estenda o schema de lançamento em src/domain/storage.js (com migração automática 100% retrocompatível para registros existentes sem quebrar testes antigos), calcule benchmarks/Glass-Box em calculator.js e evolua index.html/src/app.js/src/styles.css mantendo 100% da Constituição (P-001, P-002, P-003).",
+      "source": "Solicitação explícita do usuário no chat da sessão 18ce2067-2a3b-44cb-950f-5fd2f0773632 (2026-12-07)",
+      "fingerprint": "67a19eab1dda647ec0c68df5167cf87437a08f825f35db07da24f9dd04d81b6f",
+      "ownFingerprint": "aa0c1672e133c8753f4ce71cb29d3f4325dd97b60a6054a93e42e5a17c66312c",
+      "conflictFingerprint": "8cb209df5e4d2ad88649ae4c3c7d44069ad604e382170b5561545d6909855bc4",
+      "answeredAt": "2026-12-07T03:28:37.308Z"
+    },
+    {
+      "conflictId": "impacto:consolidacao-mensal-anual",
+      "choice": "prosseguir",
+      "answer": "Estenda o schema de lançamento em src/domain/storage.js (com migração automática 100% retrocompatível para registros existentes sem quebrar testes antigos), calcule benchmarks/Glass-Box em calculator.js e evolua index.html/src/app.js/src/styles.css mantendo 100% da Constituição (P-001, P-002, P-003).",
+      "source": "Solicitação explícita do usuário no chat da sessão 18ce2067-2a3b-44cb-950f-5fd2f0773632 (2026-12-07)",
+      "fingerprint": "388d99ac4c1fa2f875e04b8fa415f770ee9a41a2f589a706f1e324487aad24ad",
+      "ownFingerprint": "b0ece85f8e1fbe393c0dddd968a98a48b9a955d409dbf8d232f6cf16c56a3fbe",
+      "conflictFingerprint": "8cb209df5e4d2ad88649ae4c3c7d44069ad604e382170b5561545d6909855bc4",
+      "answeredAt": "2026-12-07T03:36:11.324Z"
+    }
+  ],
+  "clientRequest": "",
+  "review": {
+    "summary": "Revisão semântica de consolidacao-mensal-anual/spec.md e constituicao.md: a evolução é estritamente aditiva e 100% retrocompatível. Campos opcionais recebem defaults seguros na migração; nenhum cálculo de ganho em R$ ou saldo final é reintroduzido; P-001, P-002 e P-003 permanecem integralmente preservados.",
+    "reviewer": "Antigravity (sessão 18ce2067-2a3b-44cb-950f-5fd2f0773632)",
+    "conflicts": [
+      {
+        "id": "impacto:consolidacao-mensal-anual",
+        "automatic": true,
+        "feature": "consolidacao-mensal-anual",
+        "summary": "A mudança interfere no domínio da feature consolidacao-mensal-anual.",
+        "files": [
+          "index.html",
+          "src/app.js",
+          "src/domain/calculator.js",
+          "src/domain/storage.js",
+          "src/styles.css"
+        ],
+        "domains": [],
+        "rule": ".spec/features/consolidacao-mensal-anual/spec.md"
+      }
+    ],
+    "fingerprint": "388d99ac4c1fa2f875e04b8fa415f770ee9a41a2f589a706f1e324487aad24ad",
+    "ownFingerprint": "b0ece85f8e1fbe393c0dddd968a98a48b9a955d409dbf8d232f6cf16c56a3fbe",
+    "reviewedAt": "2026-12-07T03:36:11.180Z",
+    "documents": [
+      ".spec/features/consolidacao-mensal-anual/spec.md",
+      ".spec/features/consolidacao-mensal-anual/tasks.md",
+      ".spec/features/evolucao-glass-box-benchmarks/spec.md",
+      ".spec/features/evolucao-glass-box-benchmarks/tasks.md",
+      ".spec/constituicao.md",
+      "onpspec.config.json"
+    ]
+  }
+}

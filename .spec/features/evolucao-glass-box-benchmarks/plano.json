@@ -1,0 +1,123 @@
+{
+  "version": 2,
+  "engine": ".agents/skills/onp-spec-driven/scripts/onp-spec.mjs",
+  "config": {
+    "maxParalelas": 3,
+    "model": null,
+    "esforco": "medium",
+    "permissionMode": "acceptEdits",
+    "allowedTools": null,
+    "sandbox": "workspace-write",
+    "quotaCommand": null,
+    "modelsCommand": null,
+    "notifications": {
+      "enabled": false,
+      "command": null
+    },
+    "quota": {
+      "thresholdPercent": 5,
+      "pollIntervalMs": 60000
+    }
+  },
+  "testCommand": "node --test --test-reporter=tap tests/**/*.test.js",
+  "runId": "Consolidador_investimento-evolucao-glass-box-benchmarks-mxcpmsw9-f1d64947",
+  "feature": "evolucao-glass-box-benchmarks",
+  "agent": "antigravity",
+  "modo": "sequencial",
+  "paralelizar": null,
+  "modeloForcado": null,
+  "esforcoForcado": null,
+  "geradoEm": "2026-12-07 03:27",
+  "createdAt": "2026-12-07T03:27:55.594Z",
+  "branchTrabalho": "spec/evolucao-glass-box-benchmarks",
+  "baseDir": ".spec/features/evolucao-glass-box-benchmarks",
+  "artifactDir": ".spec/features/evolucao-glass-box-benchmarks",
+  "specDir": ".spec",
+  "repoName": "Consolidador_investimento",
+  "logsDir": "../onp-worktrees/Consolidador_investimento-evolucao-glass-box-benchmarks-logs",
+  "ondas": [],
+  "faixas": [],
+  "sequenciais": [
+    {
+      "id": "T-004",
+      "titulo": "Estender motor de cálculo puro com classes, benchmarks CDI/IPCA, Glass-Box, alertas e simulador de previdência",
+      "modelo": null,
+      "esforco": "medium",
+      "arquivos": [
+        "src/domain/calculator.js",
+        "tests/benchmarks-glassbox.test.js"
+      ],
+      "refs": [
+        "US-005",
+        "US-006",
+        "US-007",
+        "US-009",
+        "AC-010",
+        "AC-012",
+        "AC-013",
+        "AC-014",
+        "AC-017"
+      ],
+      "prompt": "Você executa UMA tarefa da feature \"evolucao-glass-box-benchmarks\" (fluxo onp-spec, spec-anchored).\nLeia primeiro: .spec/features/evolucao-glass-box-benchmarks/spec.md, .spec/features/evolucao-glass-box-benchmarks/tasks.md e .spec/constituicao.md.\n\nSua tarefa (somente ela):\nT-004 — \"Estender motor de cálculo puro com classes, benchmarks CDI/IPCA, Glass-Box, alertas e simulador de previdência\"\n  critérios/refs: AC-010 (Consolidado por Classe de Ativo com patrimônio, peso e retorno ponderado), AC-012 (Cálculo determinístico de % do CDI, Retorno Real e Alpha/Spread no mês e no ano), AC-013 (Atribuição de retorno por fundo, instituição e classe somando o retorno consolidado), AC-014 (Gross-Up automático para ativos isentos e memória de cálculo (Raio-X)), AC-017 (Alertas de concentração por banco e simulador puro de taxa de administração em Previdência)\n  arquivos permitidos (e seus testes): src/domain/calculator.js, tests/benchmarks-glassbox.test.js\n  mensagem de commit: \"T-004 evolucao-glass-box-benchmarks: Estender motor de cálculo puro com classes, benchmarks CDI/IPCA, Glass-Box, alertas e simulador de previdência\"\n\nRegras inegociáveis:\n- Todo critério de aceite referenciado vira teste com @spec:AC-xxx no título.\n- NUNCA enfraqueça, pule (skip/todo) ou apague um teste para passar — teste pulado não é prova e o audit acusa.\n- Rode os testes localmente com `node --test --test-reporter=tap tests/**/*.test.js` até passarem.\n- NÃO edite tasks.md, NÃO rode onp-spec verify/audit e NÃO toque em outras tarefas — o orquestrador cuida disso.\n- Specs, PRDs, ADRs, TDDs e documentos existentes são somente leitura. Nunca reformate, migre ou sobrescreva esses arquivos; mudanças de requisito exigem uma proposta separada e resposta do cliente.\n- Leia PRD, ADR, design.md e research.md quando existirem; pare e solicite decisão nativa se houver conflito de domínio/requisito/decisão. Nunca decida conflitos em headless.\n- Ao retomar após limite, inspecione git diff/log e continue o trabalho parcial sem repetir operações já concluídas.\n- Ao final de CADA tarefa: `git add` só no que você tocou e um commit próprio."
+    },
+    {
+      "id": "T-005",
+      "titulo": "Estender storage puro com campos enriquecidos, benchmarks, clonar mês e backup JSON",
+      "modelo": null,
+      "esforco": "medium",
+      "arquivos": [
+        "src/domain/storage.js",
+        "tests/importer-backup.test.js"
+      ],
+      "refs": [
+        "US-005",
+        "US-006",
+        "US-008",
+        "AC-009",
+        "AC-011",
+        "AC-015",
+        "AC-016"
+      ],
+      "prompt": "Você executa UMA tarefa da feature \"evolucao-glass-box-benchmarks\" (fluxo onp-spec, spec-anchored).\nLeia primeiro: .spec/features/evolucao-glass-box-benchmarks/spec.md, .spec/features/evolucao-glass-box-benchmarks/tasks.md e .spec/constituicao.md.\n\nSua tarefa (somente ela):\nT-005 — \"Estender storage puro com campos enriquecidos, benchmarks, clonar mês e backup JSON\"\n  critérios/refs: AC-009 (Retrocompatibilidade total e enriquecimento de campos opcionais de ativos), AC-011 (Armazenamento e edição de benchmarks mensais (CDI e IPCA) por Ano/Mês), AC-015 (Clonar lançamentos do último mês preenchido em 1 clique), AC-016 (Importador puro CSV/TSV e backup portátil JSON/CSV pt-BR)\n  arquivos permitidos (e seus testes): src/domain/storage.js, tests/importer-backup.test.js\n  mensagem de commit: \"T-005 evolucao-glass-box-benchmarks: Estender storage puro com campos enriquecidos, benchmarks, clonar mês e backup JSON\"\n\nRegras inegociáveis:\n- Todo critério de aceite referenciado vira teste com @spec:AC-xxx no título.\n- NUNCA enfraqueça, pule (skip/todo) ou apague um teste para passar — teste pulado não é prova e o audit acusa.\n- Rode os testes localmente com `node --test --test-reporter=tap tests/**/*.test.js` até passarem.\n- NÃO edite tasks.md, NÃO rode onp-spec verify/audit e NÃO toque em outras tarefas — o orquestrador cuida disso.\n- Specs, PRDs, ADRs, TDDs e documentos existentes são somente leitura. Nunca reformate, migre ou sobrescreva esses arquivos; mudanças de requisito exigem uma proposta separada e resposta do cliente.\n- Leia PRD, ADR, design.md e research.md quando existirem; pare e solicite decisão nativa se houver conflito de domínio/requisito/decisão. Nunca decida conflitos em headless.\n- Ao retomar após limite, inspecione git diff/log e continue o trabalho parcial sem repetir operações já concluídas.\n- Ao final de CADA tarefa: `git add` só no que você tocou e um commit próprio."
+    },
+    {
+      "id": "T-006",
+      "titulo": "Criar importador/exportador puro CSV e TSV em src/domain/importer.js",
+      "modelo": null,
+      "esforco": "medium",
+      "arquivos": [
+        "src/domain/importer.js",
+        "tests/importer-backup.test.js"
+      ],
+      "refs": [
+        "US-008",
+        "AC-016"
+      ],
+      "prompt": "Você executa UMA tarefa da feature \"evolucao-glass-box-benchmarks\" (fluxo onp-spec, spec-anchored).\nLeia primeiro: .spec/features/evolucao-glass-box-benchmarks/spec.md, .spec/features/evolucao-glass-box-benchmarks/tasks.md e .spec/constituicao.md.\n\nSua tarefa (somente ela):\nT-006 — \"Criar importador/exportador puro CSV e TSV em src/domain/importer.js\"\n  critérios/refs: AC-016 (Importador puro CSV/TSV e backup portátil JSON/CSV pt-BR)\n  arquivos permitidos (e seus testes): src/domain/importer.js, tests/importer-backup.test.js\n  mensagem de commit: \"T-006 evolucao-glass-box-benchmarks: Criar importador/exportador puro CSV e TSV em src/domain/importer.js\"\n\nRegras inegociáveis:\n- Todo critério de aceite referenciado vira teste com @spec:AC-xxx no título.\n- NUNCA enfraqueça, pule (skip/todo) ou apague um teste para passar — teste pulado não é prova e o audit acusa.\n- Rode os testes localmente com `node --test --test-reporter=tap tests/**/*.test.js` até passarem.\n- NÃO edite tasks.md, NÃO rode onp-spec verify/audit e NÃO toque em outras tarefas — o orquestrador cuida disso.\n- Specs, PRDs, ADRs, TDDs e documentos existentes são somente leitura. Nunca reformate, migre ou sobrescreva esses arquivos; mudanças de requisito exigem uma proposta separada e resposta do cliente.\n- Leia PRD, ADR, design.md e research.md quando existirem; pare e solicite decisão nativa se houver conflito de domínio/requisito/decisão. Nunca decida conflitos em headless.\n- Ao retomar após limite, inspecione git diff/log e continue o trabalho parcial sem repetir operações já concluídas.\n- Ao final de CADA tarefa: `git add` só no que você tocou e um commit próprio."
+    },
+    {
+      "id": "T-007",
+      "titulo": "Integrar todas as visões na interface minimalista dark e modo impressão PDF executivo",
+      "modelo": null,
+      "esforco": "medium",
+      "arquivos": [
+        "index.html",
+        "src/styles.css",
+        "src/app.js",
+        "tests/importer-backup.test.js"
+      ],
+      "refs": [
+        "US-005",
+        "US-006",
+        "US-007",
+        "US-008",
+        "US-009",
+        "AC-018"
+      ],
+      "prompt": "Você executa UMA tarefa da feature \"evolucao-glass-box-benchmarks\" (fluxo onp-spec, spec-anchored).\nLeia primeiro: .spec/features/evolucao-glass-box-benchmarks/spec.md, .spec/features/evolucao-glass-box-benchmarks/tasks.md e .spec/constituicao.md.\n\nSua tarefa (somente ela):\nT-007 — \"Integrar todas as visões na interface minimalista dark e modo impressão PDF executivo\"\n  critérios/refs: AC-018 (Interface Glass-Box, Produtividade, Simulador de Previdência e Modo Impressão Executiva PDF)\n  arquivos permitidos (e seus testes): index.html, src/styles.css, src/app.js, tests/importer-backup.test.js\n  mensagem de commit: \"T-007 evolucao-glass-box-benchmarks: Integrar todas as visões na interface minimalista dark e modo impressão PDF executivo\"\n\nRegras inegociáveis:\n- Todo critério de aceite referenciado vira teste com @spec:AC-xxx no título.\n- NUNCA enfraqueça, pule (skip/todo) ou apague um teste para passar — teste pulado não é prova e o audit acusa.\n- Rode os testes localmente com `node --test --test-reporter=tap tests/**/*.test.js` até passarem.\n- NÃO edite tasks.md, NÃO rode onp-spec verify/audit e NÃO toque em outras tarefas — o orquestrador cuida disso.\n- Specs, PRDs, ADRs, TDDs e documentos existentes são somente leitura. Nunca reformate, migre ou sobrescreva esses arquivos; mudanças de requisito exigem uma proposta separada e resposta do cliente.\n- Leia PRD, ADR, design.md e research.md quando existirem; pare e solicite decisão nativa se houver conflito de domínio/requisito/decisão. Nunca decida conflitos em headless.\n- Ao retomar após limite, inspecione git diff/log e continue o trabalho parcial sem repetir operações já concluídas.\n- Ao final de CADA tarefa: `git add` só no que você tocou e um commit próprio."
+    }
+  ],
+  "concluidas": [],
+  "avisos": [],
+  "sourceFingerprint": "029f2a0ee913a2d8e870e32b4ca0cb1a01024f35a8ee0a0d60747d056a4eec5a"
+}

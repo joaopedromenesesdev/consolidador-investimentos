@@ -1,0 +1,67 @@
+{
+  "feature": "evolucao-glass-box-benchmarks",
+  "timestamp": "2026-12-07T03:35:39.140Z",
+  "gitRev": "b15aa15",
+  "command": "node --test --test-reporter=tap tests/**/*.test.js",
+  "reporter": "tap",
+  "exitCode": 0,
+  "testsParsed": 18,
+  "results": {
+    "AC-009": {
+      "status": "pass",
+      "testName": "@spec:AC-009 Retrocompatibilidade total do schema de ativos e persistência de campos enriquecidos",
+      "method": "tap"
+    },
+    "AC-010": {
+      "status": "pass",
+      "testName": "@spec:AC-010 @principle:P-003 Consolidado por Classe de Ativo calcula patrimônio, pesos (100%), retorno ponderado e separa movimentação líquida",
+      "method": "tap"
+    },
+    "AC-011": {
+      "status": "pass",
+      "testName": "@spec:AC-011 Armazenamento de benchmarks mensais (CDI e IPCA) padrão e editáveis por Ano/Mês",
+      "method": "tap"
+    },
+    "AC-012": {
+      "status": "pass",
+      "testName": "@spec:AC-012 @principle:P-003 Benchmarks (% do CDI, Retorno Real acima do IPCA e Alpha/Spread) no mês e no ano composto",
+      "method": "tap"
+    },
+    "AC-013": {
+      "status": "pass",
+      "testName": "@spec:AC-013 @principle:P-003 Atribuição de retorno (p.p. e bps) por fundo, instituição e classe soma exatamente o retorno consolidado",
+      "method": "tap"
+    },
+    "AC-014": {
+      "status": "pass",
+      "testName": "@spec:AC-014 @principle:P-003 Gross-Up de ativos isentos e memória de cálculo auditável (Raio-X mensal e anual)",
+      "method": "tap"
+    },
+    "AC-015": {
+      "status": "pass",
+      "testName": "@spec:AC-015 Clonar lançamentos do último mês preenchido em 1 clique sem sobrescrever sem confirmação",
+      "method": "tap"
+    },
+    "AC-016": {
+      "status": "pass",
+      "testName": "@spec:AC-016 Importador puro CSV/TSV, validação de linhas, backup JSON portátil e exportação CSV pt-BR",
+      "method": "tap"
+    },
+    "AC-017": {
+      "status": "pass",
+      "testName": "@spec:AC-017 @principle:P-003 Alertas de concentração por banco e simulador de impacto de taxa de administração em Previdência (5 e 10 anos)",
+      "method": "tap"
+    },
+    "AC-018": {
+      "status": "pass",
+      "testName": "@spec:AC-018 Interface contém consolidado por classe, benchmarks, Raio-X inline, produtividade, alertas, simulador e @media print",
+      "method": "tap"
+    }
+  },
+  "principles": {
+    "P-003": {
+      "status": "pass",
+      "testName": "@spec:AC-010 @principle:P-003 Consolidado por Classe de Ativo calcula patrimônio, pesos (100%), retorno ponderado e separa movimentação líquida"
+    }
+  }
+}
