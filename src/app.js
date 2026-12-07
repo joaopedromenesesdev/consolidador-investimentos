@@ -10,6 +10,16 @@ import {
   exportMonthToCsv,
   exportYearToCsv
 } from './domain/importer.js';
+import {
+  formatBRL,
+  formatPercentPair,
+  formatSignedPp,
+  formatSignedBps,
+  formatPctCdi,
+  renderExecutiveReportHtml
+} from './domain/report.js';
+
+export { formatBRL, formatPercentPair, formatSignedPp, formatSignedBps, formatPctCdi };
 
 export const MONTH_SHORT_NAMES = [
   'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
@@ -20,58 +30,6 @@ export const MONTH_FULL_NAMES = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
 ];
-
-const brlFormatter = new Intl.NumberFormat('pt-BR', {
-  style: 'currency',
-  currency: 'BRL',
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2
-});
-
-const pct2Formatter = new Intl.NumberFormat('pt-BR', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2
-});
-
-const pct4Formatter = new Intl.NumberFormat('pt-BR', {
-  minimumFractionDigits: 4,
-  maximumFractionDigits: 4
-});
-
-export function formatBRL(value) {
-  const num = Number.isFinite(value) ? value : 0;
-  return brlFormatter.format(Object.is(num, -0) ? 0 : num);
-}
-
-export function formatPercentPair(value) {
-  const num = Number.isFinite(value) ? value : 0;
-  const safe = Object.is(num, -0) ? 0 : num;
-  return {
-    short: `${pct2Formatter.format(safe)}%`,
-    exact: `${pct4Formatter.format(safe)}%`
-  };
-}
-
-function formatSignedPp(value) {
-  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
-  const safe = Object.is(value, -0) ? 0 : value;
-  const sign = safe > 0 ? '+' : '';
-  return `${sign}${pct2Formatter.format(safe)} p.p.`;
-}
-
-function formatSignedBps(value) {
-  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
-  const rounded = Math.round(value);
-  const safe = Object.is(rounded, -0) ? 0 : rounded;
-  const sign = safe > 0 ? '+' : '';
-  return `${sign}${safe} bps`;
-}
-
-function formatPctCdi(value) {
-  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
-  const safe = Object.is(value, -0) ? 0 : value;
-  return `${pct2Formatter.format(safe)}%`;
-}
 
 export function parseLocaleNumber(raw) {
   const cleaned = String(raw ?? '')
@@ -279,9 +237,11 @@ export function initApp() {
   let pendingImportedEntries = [];
   let prevSimCustomized = false;
 
-  const printClientName = document.getElementById('print-client-name');
-  const printPeriod = document.getElementById('print-period');
-  const printGeneratedAt = document.getElementById('print-generated-at');
+  const executivePrintReport = document.getElementById('executive-print-report');
+
+  if (typeof window !== 'undefined' && window.location?.search?.includes('demo=1')) {
+    store.loadSamplePortfolio(selectedYear, selectedMonth);
+  }
 
   const clientSelect = document.getElementById('client-select');
   const newClientBtn = document.getElementById('new-client-btn');
@@ -466,10 +426,6 @@ export function initApp() {
     }
 
     monthSelect.value = String(selectedMonth);
-
-    printClientName.textContent = activeClient.name;
-    printPeriod.textContent = `${MONTH_FULL_NAMES[selectedMonth - 1]} de ${selectedYear}`;
-    printGeneratedAt.textContent = `Emitido em ${new Date().toLocaleDateString('pt-BR')}`;
   }
 
   function renderParamsBar() {
@@ -1018,6 +974,26 @@ export function initApp() {
     }
   }
 
+  function renderExecutivePrint(activeClient) {
+    if (!executivePrintReport || !lastMonthSummary || !lastAnnualSummary) return;
+    const config = store.getConfig();
+    const alertas = detectarAlertasConcentracao(
+      lastMonthSummary.instituicoes,
+      config.limiteConcentracaoPct
+    );
+    executivePrintReport.innerHTML = renderExecutiveReportHtml({
+      clientName: activeClient.name,
+      year: selectedYear,
+      month: selectedMonth,
+      generatedDate: new Date().toLocaleDateString('pt-BR'),
+      resumoMes: lastMonthSummary,
+      resumoAno: lastAnnualSummary,
+      alertasConcentracao: alertas,
+      limiteConcentracaoPct: config.limiteConcentracaoPct,
+      aliquotaIrPct: config.aliquotaIrPct
+    });
+  }
+
   function render() {
     const activeClient = store.getActiveClient();
     if (!activeClient) return;
@@ -1026,6 +1002,7 @@ export function initApp() {
     renderInstitutionSuggestions(activeClient.id);
     renderMonthSection(activeClient.id);
     renderAnnualSection(activeClient.id);
+    renderExecutivePrint(activeClient);
   }
 
   // Top selectors & Client CRUD

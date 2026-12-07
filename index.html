@@ -7,19 +7,7 @@
   <link rel="stylesheet" href="./src/styles.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Cabeçalho exclusivo para modo impressão executiva (PDF) -->
-    <section class="print-only print-header" aria-hidden="true">
-      <div class="print-title-block">
-        <div class="print-eyebrow">RELATÓRIO EXECUTIVO DE CARTEIRA</div>
-        <h1 id="print-client-name">Carteira Principal</h1>
-      </div>
-      <div class="print-meta mono">
-        <div id="print-period">Janeiro 2026</div>
-        <div id="print-generated-at"></div>
-      </div>
-    </section>
-
+  <div class="app-shell no-print">
     <!-- 1. Barra Superior (Cliente, Ano, Mês dropdown, Demo, Backup e PDF) -->
     <header class="top-bar no-print">
       <div class="top-bar-group">
@@ -463,6 +451,9 @@
       </div>
     </section>
   </div>
+
+  <!-- Relatório Executivo A4 (2 Páginas — Private Banking / Impressão PDF) -->
+  <article id="executive-print-report" class="print-only" aria-label="Relatório Executivo A4 para Impressão"></article>
 
   <script type="module" src="./src/app.js"></script>
 </body>

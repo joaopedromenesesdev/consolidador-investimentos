@@ -644,18 +644,27 @@ textarea:focus {
   }
 }
 
-/* Modo Relatório Executivo (Impressão Nativa / PDF) */
+/* Modo Relatório Executivo A4 — Private Banking / Wealth Management */
 @media print {
   @page {
     size: A4 portrait;
-    margin: 12mm;
+    margin: 12mm 14mm 14mm 14mm;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
   html,
   body {
+    margin: 0 !important;
+    padding: 0 !important;
     background: #ffffff !important;
-    color: #111111 !important;
-    font-size: 11px !important;
+    color: #0f172a !important;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif !important;
+    font-size: 9pt !important;
+    line-height: 1.35 !important;
   }
 
   .no-print {
@@ -663,92 +672,410 @@ textarea:focus {
   }
 
   .print-only {
-    display: flex !important;
+    display: block !important;
   }
 
-  .print-header {
+  .rpt-page {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+
+  .rpt-page-2 {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  /* Cabeçalho Executivo */
+  .rpt-header {
+    background: #0f172a;
+    color: #ffffff;
+    padding: 13px 16px;
+    border-radius: 6px;
+    border-bottom: 3px solid #c9a227;
+    display: flex;
     justify-content: space-between;
     align-items: flex-end;
-    border-bottom: 2px solid #111111;
-    padding-bottom: 8px;
-    margin-bottom: 10px;
-  }
-
-  .print-eyebrow {
-    font-size: 9px;
-    letter-spacing: 0.1em;
-    color: #555555;
-  }
-
-  .print-header h1 {
-    margin: 2px 0 0;
-    font-size: 18px;
-    color: #000000;
-  }
-
-  .print-meta {
-    text-align: right;
-    font-size: 10px;
-    color: #333333;
-  }
-
-  .app-shell {
-    max-width: none;
-    padding: 0;
-    gap: 10px;
-  }
-
-  .kpi-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 8px;
-  }
-
-  .kpi-card,
-  .panel {
-    background: #ffffff !important;
-    border: 1px solid #cccccc !important;
-    border-radius: 3px;
-    padding: 9px 10px;
+    gap: 14px;
     break-inside: avoid;
   }
 
-  .kpi-label,
-  .kpi-sub,
-  .kpi-exact,
-  .label-muted,
-  .sub-metric,
-  .data-table thead th {
-    color: #555555 !important;
+  .rpt-eyebrow {
+    font-size: 7.2pt;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #cbd5e1;
+    font-weight: 600;
   }
 
-  .data-table th,
-  .data-table td {
-    border-bottom: 1px solid #dddddd !important;
+  .rpt-client {
+    margin: 3px 0 0;
+    font-size: 14.5pt;
+    font-weight: 700;
+    color: #ffffff;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+  }
+
+  .rpt-header-right {
+    text-align: right;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+
+  .rpt-period {
+    font-size: 10pt;
+    font-weight: 600;
+    color: #ffffff;
+    white-space: nowrap;
+  }
+
+  .rpt-issued {
+    font-size: 7.4pt;
+    color: #94a3b8;
+    white-space: nowrap;
+  }
+
+  .rpt-bench-pill {
+    display: inline-block;
+    margin-top: 3px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #1e293b;
+    border: 1px solid #c9a227;
+    color: #f8fafc;
+    font-size: 7.4pt;
+    font-weight: 600;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rpt-running-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 6px;
+    border-bottom: 1.5px solid #0f172a;
+    font-size: 7.5pt;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #475569;
+  }
+
+  /* 4 KPIs */
+  .rpt-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    break-inside: avoid;
+  }
+
+  .rpt-kpi-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 3px;
+    break-inside: avoid;
+  }
+
+  .rpt-kpi-label {
+    font-size: 6.8pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #64748b;
+  }
+
+  .rpt-kpi-value {
+    font-size: 12.2pt;
+    font-weight: 700;
+    color: #0f172a;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    letter-spacing: -0.02em;
+  }
+
+  .rpt-kpi-sub {
+    font-size: 7.2pt;
+    color: #475569;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  /* Bloco Visual Duplo 50% / 50% */
+  .rpt-charts-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    break-inside: avoid;
+  }
+
+  .rpt-chart-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 9px 10px 6px;
+    break-inside: avoid;
+  }
+
+  .rpt-card-title {
+    font-size: 7.4pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #334155;
+    margin-bottom: 4px;
+  }
+
+  .rpt-chart-wrap {
+    width: 100%;
+  }
+
+  /* Seções e Tabelas */
+  .rpt-section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .rpt-section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    border-bottom: 1px solid #e2e8f0;
+    padding-bottom: 3px;
+  }
+
+  .rpt-section-header h2 {
+    margin: 0;
+    font-size: 9.5pt;
+    font-weight: 700;
+    color: #0f172a;
+    letter-spacing: -0.01em;
+  }
+
+  .rpt-section-meta {
+    font-size: 7.5pt;
+    color: #64748b;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rpt-alert {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    border-left: 3.5px solid #dc2626;
+    border-radius: 4px;
+    padding: 6px 9px;
+    font-size: 7.8pt;
+    color: #991b1b;
+    break-inside: avoid;
+  }
+
+  .rpt-badge-warn {
+    display: inline-block;
+    padding: 1px 4px;
+    border-radius: 3px;
+    background: #fef3c7;
+    border: 1px solid #f59e0b;
+    color: #92400e;
+    font-size: 6.8pt;
+    font-weight: 700;
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+
+  .rpt-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 8pt;
+  }
+
+  .rpt-table-entries {
+    table-layout: fixed;
+  }
+
+  .rpt-table thead th {
+    background: #f1f5f9;
+    color: #475569;
+    font-size: 7pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 5.5px 6px;
+    border-top: 1px solid #e2e8f0;
+    border-bottom: 1px solid #cbd5e1;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .rpt-table tbody td {
+    padding: 5.5px 6px;
+    border-bottom: 1px solid #e2e8f0;
+    color: #0f172a;
+    vertical-align: middle;
+  }
+
+  .rpt-table tbody tr {
+    break-inside: avoid;
+  }
+
+  .rpt-table tbody tr:nth-child(even) td {
+    background: #fafafa;
+  }
+
+  .rpt-table tfoot td {
+    background: #f1f5f9;
+    border-top: 1.5px solid #0f172a;
+    border-bottom: 1px solid #cbd5e1;
+    padding: 6px 6px;
+    font-weight: 700;
+    color: #0f172a;
+  }
+
+  .rpt-table tfoot tr.rpt-annual-note-row td {
+    background: #f8fafc;
+    border-top: 1px solid #cbd5e1;
+    border-bottom: none;
+    font-weight: 500;
+    font-size: 7.4pt;
+    color: #64748b;
     padding: 5px 6px;
-    color: #111111 !important;
   }
 
-  .data-table tfoot td {
-    background: #f5f5f5 !important;
-    border-top: 1px solid #999999 !important;
+  .rpt-num {
+    text-align: right !important;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }
 
-  .is-positive {
+  .rpt-bank-cell {
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .rpt-fund-cell {
+    overflow: hidden;
+  }
+
+  .rpt-fund-name {
+    font-weight: 600;
+    color: #0f172a;
+    line-height: 1.25;
+  }
+
+  .rpt-fund-meta {
+    font-size: 6.9pt;
+    color: #64748b;
+    margin-top: 1px;
+    line-height: 1.2;
+  }
+
+  .rpt-sub-num {
+    display: block;
+    font-size: 6.8pt;
+    color: #64748b;
+    font-weight: 400;
+    white-space: nowrap;
+  }
+
+  .rpt-muted {
+    color: #64748b;
+    font-weight: 400;
+    font-size: 7.2pt;
+    white-space: nowrap;
+  }
+
+  .rpt-pos {
     color: #15803d !important;
   }
 
-  .is-negative {
-    color: #b91c1c !important;
+  .rpt-neg {
+    color: #dc2626 !important;
   }
 
-  .alert-strip {
-    background: #fffbeb !important;
-    border-color: #d97706 !important;
-    color: #92400e !important;
+  .rpt-warn-txt {
+    color: #b45309 !important;
+    font-weight: 700;
   }
 
-  .tag {
-    border-color: #cccccc !important;
-    color: #333333 !important;
+  .rpt-empty {
+    text-align: center !important;
+    color: #64748b;
+    padding: 12px 8px !important;
+  }
+
+  /* Mini-cards do Histórico Anual */
+  .rpt-annual-kpis {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    break-inside: avoid;
+  }
+
+  .rpt-mini-kpi {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 5px;
+    padding: 7px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .rpt-mini-val {
+    font-size: 10.5pt;
+    font-weight: 700;
+    color: #0f172a;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  /* Rodapé Editorial */
+  .rpt-page-foot {
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 1px solid #e2e8f0;
+    display: flex;
+    justify-content: space-between;
+    font-size: 7.2pt;
+    color: #64748b;
+  }
+
+  .rpt-editorial-footer {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid #cbd5e1;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    break-inside: avoid;
+  }
+
+  .rpt-methodology {
+    font-size: 7pt;
+    color: #64748b;
+    line-height: 1.4;
+  }
+
+  .rpt-page-foot-inline {
+    margin-top: 0;
+    padding-top: 4px;
+    border-top: none;
   }
 }
