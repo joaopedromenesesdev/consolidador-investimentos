@@ -1,11 +1,11 @@
 {
   "feature": "consolidacao-mensal-anual",
-  "timestamp": "2026-12-07T15:20:32.996Z",
-  "gitRev": "a121072",
+  "timestamp": "2026-12-15T02:20:54.993Z",
+  "gitRev": "561f8ae",
   "command": "node --test --test-reporter=tap tests/**/*.test.js",
   "reporter": "tap",
   "exitCode": 0,
-  "testsParsed": 22,
+  "testsParsed": 33,
   "results": {
     "AC-001": {
       "status": "pass",
@@ -51,7 +51,7 @@
   "principles": {
     "P-003": {
       "status": "pass",
-      "testName": "@spec:AC-010 @principle:P-003 Consolidado por Classe de Ativo calcula patrimônio, pesos (100%), retorno ponderado e separa movimentação líquida"
+      "testName": "@principle:P-003 Consolidação ponta a ponta dos 5 relatórios bancários + leitura real via PDF.js local"
     }
   }
 }

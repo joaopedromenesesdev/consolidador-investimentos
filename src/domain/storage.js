@@ -1,4 +1,9 @@
-import { VALID_CLASSES, VALID_TRIBUTACOES } from './calculator.js';
+import {
+  VALID_TRIBUTACOES,
+  normalizeAssetClass,
+  normalizeAssetType
+} from './calculator.js';
+import { normalizeInstitutionKey } from './bank-profiles.js';
 
 export const DEFAULT_STORAGE_KEY = 'consolidador_investimento_state_v1';
 
@@ -19,6 +24,7 @@ export const SAMPLE_PORTFOLIO_ENTRIES = Object.freeze([
     instituicao: 'Safra',
     fundo: 'Safra Prev Soberano',
     classe: 'Previdência',
+    tipoAtivo: 'Previdência',
     tributacao: 'VGBL',
     regimeIrPrevidencia: 'Regressivo',
     taxaAdminPct: 0.5,
@@ -31,6 +37,7 @@ export const SAMPLE_PORTFOLIO_ENTRIES = Object.freeze([
     instituicao: 'Safra',
     fundo: 'Kinea Alpes Prev',
     classe: 'Previdência',
+    tipoAtivo: 'Previdência',
     tributacao: 'PGBL',
     regimeIrPrevidencia: 'Regressivo',
     taxaAdminPct: 1.5,
@@ -43,6 +50,7 @@ export const SAMPLE_PORTFOLIO_ENTRIES = Object.freeze([
     instituicao: 'BTG',
     fundo: 'BTG Pactual Tesouro Selic',
     classe: 'Renda Fixa',
+    tipoAtivo: 'Renda Fixa (Emissão Bancária, Crédito Privado, TPF)',
     tributacao: 'Tributado',
     regimeIrPrevidencia: null,
     taxaAdminPct: 0,
@@ -55,6 +63,7 @@ export const SAMPLE_PORTFOLIO_ENTRIES = Object.freeze([
     instituicao: 'BTG',
     fundo: 'BTG Macro FIC FIM',
     classe: 'Fundos',
+    tipoAtivo: 'Fundos',
     tributacao: 'Tributado',
     regimeIrPrevidencia: null,
     taxaAdminPct: 2.0,
@@ -67,6 +76,7 @@ export const SAMPLE_PORTFOLIO_ENTRIES = Object.freeze([
     instituicao: 'Itaú',
     fundo: 'Itaú Private Renda Fixa',
     classe: 'Renda Fixa',
+    tipoAtivo: 'Renda Fixa (Emissão Bancária, Crédito Privado, TPF)',
     tributacao: 'Isento',
     regimeIrPrevidencia: null,
     taxaAdminPct: 0,
@@ -79,6 +89,7 @@ export const SAMPLE_PORTFOLIO_ENTRIES = Object.freeze([
     instituicao: 'Itaú',
     fundo: 'Itaú Ações Dividendos',
     classe: 'Renda Variável',
+    tipoAtivo: 'Renda Variável',
     tributacao: 'Tributado',
     regimeIrPrevidencia: null,
     taxaAdminPct: 1.8,
@@ -91,6 +102,7 @@ export const SAMPLE_PORTFOLIO_ENTRIES = Object.freeze([
     instituicao: 'XP',
     fundo: 'XP Macro Plus FIC FIM',
     classe: 'Fundos',
+    tipoAtivo: 'Fundos',
     tributacao: 'Tributado',
     regimeIrPrevidencia: null,
     taxaAdminPct: 1.9,
@@ -103,6 +115,7 @@ export const SAMPLE_PORTFOLIO_ENTRIES = Object.freeze([
     instituicao: 'Bradesco',
     fundo: 'Bradesco Prime DI',
     classe: 'Renda Fixa',
+    tipoAtivo: 'Renda Fixa (Emissão Bancária, Crédito Privado, TPF)',
     tributacao: 'Isento',
     regimeIrPrevidencia: null,
     taxaAdminPct: 0,
@@ -150,8 +163,8 @@ function normalizeEntry(raw) {
   const valor = Number.isFinite(Number(rawValor)) && Number(rawValor) >= 0 ? Number(rawValor) : 0;
   const retornoPct = Number.isFinite(Number(rawRetorno)) ? Number(rawRetorno) : 0;
 
-  const classeRaw = String(raw.classe ?? '').trim();
-  const classe = VALID_CLASSES.includes(classeRaw) ? classeRaw : 'Fundos';
+  const classe = normalizeAssetClass(raw.classe, 'Fundos');
+  const tipoAtivo = normalizeAssetType(raw.tipoAtivo);
 
   const tribRaw = String(raw.tributacao ?? '').trim();
   const tributacao = VALID_TRIBUTACOES.includes(tribRaw) ? tribRaw : 'Tributado';
@@ -184,6 +197,7 @@ function normalizeEntry(raw) {
     instituicao,
     fundo,
     classe,
+    tipoAtivo,
     tributacao,
     regimeIrPrevidencia,
     taxaAdminPct,
@@ -486,6 +500,48 @@ export function createPortfolioStore(storageAdapter, storageKey = DEFAULT_STORAG
       return Array.from(byLower.values()).sort((a, b) => a.localeCompare(b, 'pt-BR'));
     },
 
+    getUniqueClasses(clientId = state.activeClientId) {
+      const client = findClient(clientId);
+      if (!client || !client.years) {
+        return [];
+      }
+      const byLower = new Map();
+      for (const yearObj of Object.values(client.years)) {
+        if (!yearObj || typeof yearObj !== 'object') continue;
+        for (const list of Object.values(yearObj)) {
+          if (!Array.isArray(list)) continue;
+          for (const entry of list) {
+            const cls = String(entry?.classe ?? '').trim();
+            if (cls && !byLower.has(cls.toLowerCase())) {
+              byLower.set(cls.toLowerCase(), cls);
+            }
+          }
+        }
+      }
+      return Array.from(byLower.values()).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    },
+
+    getUniqueTiposAtivo(clientId = state.activeClientId) {
+      const client = findClient(clientId);
+      if (!client || !client.years) {
+        return [];
+      }
+      const byLower = new Map();
+      for (const yearObj of Object.values(client.years)) {
+        if (!yearObj || typeof yearObj !== 'object') continue;
+        for (const list of Object.values(yearObj)) {
+          if (!Array.isArray(list)) continue;
+          for (const entry of list) {
+            const tipo = String(entry?.tipoAtivo ?? '').trim();
+            if (tipo && !byLower.has(tipo.toLowerCase())) {
+              byLower.set(tipo.toLowerCase(), tipo);
+            }
+          }
+        }
+      }
+      return Array.from(byLower.values()).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    },
+
     getAvailableYears(baseYears = [2025, 2026, 2027]) {
       const client = findClient(state.activeClientId);
       const set = new Set(baseYears.map(Number));
@@ -543,6 +599,83 @@ export function createPortfolioStore(storageAdapter, storageKey = DEFAULT_STORAG
         added.push(this.addEntry(year, month, payload));
       }
       return added;
+    },
+
+    replaceMonthEntries(year, month, entries = []) {
+      const client = findClient(state.activeClientId);
+      if (!client) {
+        throw new Error('Nenhum cliente ativo.');
+      }
+      const nextBucket = [];
+      for (const payload of entries) {
+        const instituicao = String(payload?.instituicao ?? '').trim();
+        const fundo = String(payload?.fundo ?? '').trim();
+        const valor = Number(payload?.valor);
+        const retornoPct = Number(payload?.retornoPct);
+        if (!instituicao || !fundo || !Number.isFinite(valor) || valor < 0 || !Number.isFinite(retornoPct)) {
+          throw new Error('Dados de lançamento inválidos no lote.');
+        }
+        nextBucket.push(
+          normalizeEntry({
+            ...payload,
+            id: generateId('ent'),
+            instituicao,
+            fundo,
+            valor,
+            retornoPct
+          })
+        );
+      }
+      const yKey = String(year);
+      const mKey = String(month);
+      if (!client.years) client.years = {};
+      if (!client.years[yKey]) client.years[yKey] = {};
+      client.years[yKey][mKey] = nextBucket;
+      persist();
+      return clone(nextBucket);
+    },
+
+    replaceEntriesForInstitutions(year, month, entries = []) {
+      const client = findClient(state.activeClientId);
+      if (!client) {
+        throw new Error('Nenhum cliente ativo.');
+      }
+      const incomingKeys = new Set(
+        entries
+          .map((e) => normalizeInstitutionKey(e?.instituicao))
+          .filter(Boolean)
+      );
+      const bucket = ensureMonthBucket(client, year, month);
+      const preserved = bucket.filter(
+        (existing) => !incomingKeys.has(normalizeInstitutionKey(existing?.instituicao))
+      );
+
+      const added = [];
+      for (const payload of entries) {
+        const instituicao = String(payload?.instituicao ?? '').trim();
+        const fundo = String(payload?.fundo ?? '').trim();
+        const valor = Number(payload?.valor);
+        const retornoPct = Number(payload?.retornoPct);
+        if (!instituicao || !fundo || !Number.isFinite(valor) || valor < 0 || !Number.isFinite(retornoPct)) {
+          throw new Error('Dados de lançamento inválidos no lote.');
+        }
+        added.push(
+          normalizeEntry({
+            ...payload,
+            id: generateId('ent'),
+            instituicao,
+            fundo,
+            valor,
+            retornoPct
+          })
+        );
+      }
+
+      const yKey = String(year);
+      const mKey = String(month);
+      client.years[yKey][mKey] = [...preserved, ...added];
+      persist();
+      return clone(client.years[yKey][mKey]);
     },
 
     updateEntry(year, month, entryId, payload) {

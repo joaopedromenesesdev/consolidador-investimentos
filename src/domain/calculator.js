@@ -3,7 +3,27 @@ const PCT_SCALE_BIG = 1_000_000n;
 const ONE_HUNDRED_PCT_BIG = 100_000_000n;
 const RESULT_PRECISION_SCALE = 100_000_000n;
 
+export const DEFAULT_CLASSES = Object.freeze([
+  'Pós fixado',
+  'Pré-Fixado',
+  'Inflação',
+  'Multimercado',
+  'RV Local',
+  'Alternativos/Hedge',
+  'Caixa'
+]);
+
+export const DEFAULT_TIPOS_ATIVO = Object.freeze([
+  'Fundos',
+  'Renda Fixa (Emissão Bancária, Crédito Privado, TPF)',
+  'Renda Variável',
+  'Alternativos (FIIs, Estruturadas, COE, Cripto)',
+  'Previdência',
+  'Offshore'
+]);
+
 export const VALID_CLASSES = Object.freeze([
+  ...DEFAULT_CLASSES,
   'Renda Fixa',
   'Fundos',
   'Previdência',
@@ -11,6 +31,78 @@ export const VALID_CLASSES = Object.freeze([
   'Exterior',
   'Outros'
 ]);
+
+export function normalizeAssetClass(raw, fallback = 'Fundos') {
+  const text = String(raw ?? '').trim();
+  if (!text) return fallback;
+  const lower = text.toLowerCase();
+  const match = VALID_CLASSES.find((c) => c.toLowerCase() === lower);
+  return match || text;
+}
+
+export function normalizeAssetType(raw) {
+  const text = String(raw ?? '').trim();
+  if (!text) return '';
+  const lower = text.toLowerCase();
+  const match = DEFAULT_TIPOS_ATIVO.find((t) => t.toLowerCase() === lower);
+  return match || text;
+}
+
+export function isAtivoIsento(entry) {
+  const trib = String(entry?.tributacao ?? '').trim().toLowerCase();
+  if (trib === 'isento') return true;
+  const tipo = String(entry?.tipoAtivo ?? '').trim().toLowerCase();
+  return tipo.includes('isent');
+}
+
+export function calcularComposicaoTributaria(lancamentos = []) {
+  if (!Array.isArray(lancamentos) || lancamentos.length === 0) {
+    return {
+      patrimonioIsento: 0,
+      patrimonioIsentoCents: 0,
+      isentoPct: 0,
+      quantidadeIsentos: 0,
+      patrimonioTributavel: 0,
+      patrimonioTributavelCents: 0,
+      tributavelPct: 0,
+      quantidadeTributaveis: 0
+    };
+  }
+
+  let isentoCents = 0;
+  let tributavelCents = 0;
+  let quantidadeIsentos = 0;
+  let quantidadeTributaveis = 0;
+
+  for (const item of lancamentos) {
+    const cents =
+      Number.isInteger(item?.valorCents) ? item.valorCents : toCents(item?.valor ?? 0);
+    if (isAtivoIsento(item)) {
+      isentoCents += cents;
+      quantidadeIsentos += 1;
+    } else {
+      tributavelCents += cents;
+      quantidadeTributaveis += 1;
+    }
+  }
+
+  const totalCents = isentoCents + tributavelCents;
+  const isentoPct =
+    totalCents > 0 ? bigDivToNumber(BigInt(isentoCents) * 100n, BigInt(totalCents)) : 0;
+  const tributavelPct =
+    totalCents > 0 ? bigDivToNumber(BigInt(tributavelCents) * 100n, BigInt(totalCents)) : 0;
+
+  return {
+    patrimonioIsento: fromCents(isentoCents),
+    patrimonioIsentoCents: isentoCents,
+    isentoPct,
+    quantidadeIsentos,
+    patrimonioTributavel: fromCents(tributavelCents),
+    patrimonioTributavelCents: tributavelCents,
+    tributavelPct,
+    quantidadeTributaveis
+  };
+}
 
 export const VALID_TRIBUTACOES = Object.freeze([
   'Tributado',
@@ -213,8 +305,10 @@ export function consolidarMes(lancamentos = [], options = {}) {
       itens: [],
       instituicoes: [],
       classes: [],
+      tiposAtivo: [],
       patrimonioTotal: 0,
       patrimonioTotalCents: 0,
+      tributacaoResumo: calcularComposicaoTributaria([]),
       movimentacaoLiquidaTotal: 0,
       movimentacaoLiquidaTotalCents: 0,
       retornoConsolidadoPct: 0,
@@ -242,8 +336,8 @@ export function consolidarMes(lancamentos = [], options = {}) {
     const valorCents = toCents(entry?.valor ?? 0);
     const movCents = toCents(entry?.movimentacaoLiquida ?? 0);
     const retornoPct = Number.isFinite(Number(entry?.retornoPct)) ? Number(entry.retornoPct) : 0;
-    const classeRaw = String(entry?.classe ?? '').trim();
-    const classe = VALID_CLASSES.includes(classeRaw) ? classeRaw : 'Fundos';
+    const classe = normalizeAssetClass(entry?.classe, 'Fundos');
+    const tipoAtivo = normalizeAssetType(entry?.tipoAtivo);
     const tribRaw = String(entry?.tributacao ?? '').trim();
     const tributacao = VALID_TRIBUTACOES.includes(tribRaw) ? tribRaw : 'Tributado';
     const regimeIrPrevidencia =
@@ -267,6 +361,7 @@ export function consolidarMes(lancamentos = [], options = {}) {
       instituicao: String(entry?.instituicao ?? '').trim(),
       fundo: String(entry?.fundo ?? '').trim(),
       classe,
+      tipoAtivo,
       tributacao,
       regimeIrPrevidencia,
       taxaAdminPct,
@@ -291,15 +386,17 @@ export function consolidarMes(lancamentos = [], options = {}) {
       cdiPct !== null
         ? calcularAlphaCdi(p.retornoPct, cdiPct)
         : { alphaPct: null, alphaBps: null };
-    const grossUpPct =
-      p.tributacao === 'Isento' ? calcularGrossUp(p.retornoPct, aliquotaIrPct) : null;
+    const isento = isAtivoIsento({ tributacao: p.tributacao, tipoAtivo: p.tipoAtivo });
+    const grossUpPct = isento ? calcularGrossUp(p.retornoPct, aliquotaIrPct) : null;
 
     return {
       id: p.id,
       instituicao: p.instituicao,
       fundo: p.fundo,
       classe: p.classe,
+      tipoAtivo: p.tipoAtivo,
       tributacao: p.tributacao,
+      isento,
       regimeIrPrevidencia: p.regimeIrPrevidencia,
       taxaAdminPct: p.taxaAdminPct,
       liquidez: p.liquidez,
@@ -333,6 +430,16 @@ export function consolidarMes(lancamentos = [], options = {}) {
     cdiPct
   );
 
+  const tiposAtivo = agruparPorChave(
+    parciais.filter((p) => p.tipoAtivo),
+    patrimonioTotalCents,
+    (p) => p.tipoAtivo,
+    'tipoAtivo',
+    cdiPct
+  );
+
+  const tributacaoResumo = calcularComposicaoTributaria(parciais);
+
   const retornoConsolidadoPct = calcularRetornoPonderadoPct(parciais, patrimonioTotalCents);
   const pctCdiTotal = cdiPct !== null ? calcularPercentualCdi(retornoConsolidadoPct, cdiPct) : null;
   const retornoRealTotal =
@@ -346,8 +453,10 @@ export function consolidarMes(lancamentos = [], options = {}) {
     itens,
     instituicoes,
     classes,
+    tiposAtivo,
     patrimonioTotal: fromCents(patrimonioTotalCents),
     patrimonioTotalCents,
+    tributacaoResumo,
     movimentacaoLiquidaTotal: fromCents(movimentacaoLiquidaTotalCents),
     movimentacaoLiquidaTotalCents,
     retornoConsolidadoPct,

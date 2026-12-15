@@ -348,6 +348,67 @@ textarea:focus {
   padding: 1px 5px;
 }
 
+/* Tax Composition Pie Card (Isento vs. Sujeito a Imposto) */
+.tax-composition {
+  background: var(--surface);
+  border: 1px solid #222222;
+  border-radius: 6px;
+  padding: 12px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+
+.tax-pie-wrap {
+  line-height: 0;
+  flex-shrink: 0;
+}
+
+.tax-comp-info {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tax-comp-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  font-size: 13px;
+}
+
+.tax-metric-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tax-detail {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.tax-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.tax-dot-exempt {
+  background: var(--positive);
+}
+
+.tax-dot-taxable {
+  background: #3f3f46;
+}
+
 /* Panels */
 .panel {
   background: var(--surface);
@@ -407,8 +468,57 @@ textarea:focus {
 
 /* Importer */
 .importer-panel {
-  background: #050505;
-  border: 1px solid #262626;
+  background: #070707;
+  border: 1px solid #2b2b2b;
+  border-radius: 6px;
+  padding: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.importer-title {
+  font-size: 13px;
+}
+
+.import-view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.import-count-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #0b0b0b;
+  border: 1px solid #222222;
+  border-radius: 6px;
+}
+
+.stepper-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.stepper-group input[type='number'] {
+  width: 58px;
+  text-align: center;
+}
+
+.import-slots-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.import-slot-card {
+  background: #0c0c0c;
+  border: 1px solid #222222;
   border-radius: 6px;
   padding: 12px;
   display: flex;
@@ -416,8 +526,230 @@ textarea:focus {
   gap: 10px;
 }
 
-.importer-title {
-  font-size: 13px;
+.import-slot-card.is-loaded {
+  border-color: #353535;
+}
+
+.import-slot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.import-slot-index {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.import-slot-status {
+  font-size: 11px;
+  color: var(--muted);
+  text-align: right;
+}
+
+.import-slot-controls {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.slot-file-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  font-size: 11px;
+  color: var(--muted);
+  padding-top: 6px;
+  border-top: 1px solid #1a1a1a;
+}
+
+.slot-file-name {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.slot-warning {
+  font-size: 11px;
+  color: var(--warning);
+  background: #141004;
+  border: 1px solid #3c2b07;
+  border-radius: 4px;
+  padding: 6px 8px;
+}
+
+.slot-warnings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.slot-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.slot-meta-badge {
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1px solid #2a2a2a;
+  background: #111111;
+  color: var(--text);
+}
+
+.slot-meta-badge.is-ok {
+  border-color: #164e2e;
+  color: var(--positive);
+  background: #06180d;
+}
+
+.slot-meta-badge.is-warn {
+  border-color: #4b3609;
+  color: var(--warning);
+  background: #141004;
+}
+
+.review-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 10px;
+  background: #0b0b0b;
+  border: 1px solid #222222;
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.review-meta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.slot-mapper-box {
+  background: #060606;
+  border: 1px solid #222222;
+  border-radius: 4px;
+  padding: 8px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.slot-mapper-box label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.slot-mapper-box select {
+  font-size: 11px;
+  padding: 4px 6px;
+}
+
+.slot-pdf-paste {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.slot-pdf-paste textarea {
+  font-size: 11px;
+  padding: 6px 8px;
+}
+
+.multi-import-review {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 1px solid #222222;
+  padding-top: 12px;
+}
+
+.review-summary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.review-summary-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.review-total-line {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.review-note {
+  font-size: 11px;
+  color: var(--warning);
+  background: #141004;
+  border: 1px solid #3c2b07;
+  border-radius: 4px;
+  padding: 5px 8px;
+}
+
+.review-table-wrap {
+  max-height: 340px;
+  overflow-y: auto;
+  border: 1px solid #222222;
+  border-radius: 4px;
+}
+
+.review-table th,
+.review-table td {
+  padding: 5px 6px;
+}
+
+.review-input {
+  width: 100%;
+  min-width: 84px;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+
+.review-input-num {
+  text-align: right;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  min-width: 96px;
+}
+
+.review-input.is-inferred {
+  border-color: #6b4e0d;
+  background: #141004;
+}
+
+.import-confirm-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 4px;
 }
 
 .importer-preview {
@@ -429,6 +761,15 @@ textarea:focus {
   gap: 6px;
 }
 
+@media (max-width: 900px) {
+  .import-slots-grid {
+    grid-template-columns: 1fr;
+  }
+  .slot-mapper-box {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* Entry Form */
 .entry-form-wrap {
   display: flex;
@@ -438,15 +779,16 @@ textarea:focus {
 
 .entry-form-main {
   display: grid;
-  grid-template-columns: 1fr 1.35fr 0.9fr 0.95fr 0.8fr auto;
+  grid-template-columns: 1fr 1.3fr 1fr 1.25fr;
   gap: 8px;
   align-items: end;
 }
 
 .entry-form-meta {
   display: grid;
-  grid-template-columns: 1.05fr 0.95fr 0.8fr 1fr 1.05fr;
+  grid-template-columns: 1.15fr 1fr 0.9fr auto;
   gap: 8px;
+  align-items: end;
   padding-top: 8px;
   border-top: 1px solid #181818;
 }
@@ -464,7 +806,8 @@ textarea:focus {
 
 #entry-instituicao,
 #entry-fundo,
-#entry-liquidez {
+#entry-classe,
+#entry-tipo-ativo {
   font-family: var(--sans);
 }
 
@@ -565,20 +908,11 @@ textarea:focus {
   padding: 18px 10px !important;
 }
 
-/* Consolidation Grid & Alerts */
+/* Consolidation Grid */
 .consolidation-grid {
   display: grid;
   grid-template-columns: 1fr;
   gap: 14px;
-}
-
-.alert-strip {
-  padding: 8px 11px;
-  background: #141004;
-  border: 1px solid #4a3509;
-  border-radius: 4px;
-  color: var(--warning);
-  font-size: 12px;
 }
 
 /* Previdência Simulator */
@@ -812,6 +1146,68 @@ textarea:focus {
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }
 
+  /* Composição Tributária (Isento vs. Sujeito a Imposto — Pizza) */
+  .rpt-tax-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 7px 12px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    break-inside: avoid;
+  }
+
+  .rpt-tax-pie {
+    line-height: 0;
+    flex-shrink: 0;
+  }
+
+  .rpt-tax-info {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .rpt-tax-title {
+    margin-bottom: 0;
+  }
+
+  .rpt-tax-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 16px;
+    font-size: 7.6pt;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+    color: #0f172a;
+  }
+
+  .rpt-tax-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  .rpt-tax-dot {
+    width: 6.5px;
+    height: 6.5px;
+    border-radius: 1.5px;
+    display: inline-block;
+  }
+
+  .rpt-tax-dot-exempt {
+    background: #16a34a;
+  }
+
+  .rpt-tax-dot-taxable {
+    background: #334155;
+  }
+
   /* Bloco Visual Duplo 50% / 50% */
   .rpt-charts-grid {
     display: grid;
@@ -870,30 +1266,6 @@ textarea:focus {
     color: #64748b;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
-  }
-
-  .rpt-alert {
-    background: #fef2f2;
-    border: 1px solid #fecaca;
-    border-left: 3.5px solid #dc2626;
-    border-radius: 4px;
-    padding: 6px 9px;
-    font-size: 7.8pt;
-    color: #991b1b;
-    break-inside: avoid;
-  }
-
-  .rpt-badge-warn {
-    display: inline-block;
-    padding: 1px 4px;
-    border-radius: 3px;
-    background: #fef3c7;
-    border: 1px solid #f59e0b;
-    color: #92400e;
-    font-size: 6.8pt;
-    font-weight: 700;
-    white-space: nowrap;
-    vertical-align: middle;
   }
 
   .rpt-table {
@@ -1006,11 +1378,6 @@ textarea:focus {
 
   .rpt-neg {
     color: #dc2626 !important;
-  }
-
-  .rpt-warn-txt {
-    color: #b45309 !important;
-    font-weight: 700;
   }
 
   .rpt-empty {

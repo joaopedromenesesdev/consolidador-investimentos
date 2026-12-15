@@ -24,3 +24,6 @@
    - Fator anual líquido por taxa `t`: `(1 + retornoBrutoAnualPct / 100) * (1 - t / 100)`, capitalizado em `5` e `10` anos com arredondamento determinístico em centavos.
 8. **Tolerância a negativos, zero e mês vazio:**
    - Retornos negativos e zerados são aceitos normalmente; mês vazio ou patrimônio `<= 0` retorna `0` (ou `null` quando divisor de benchmark é `0`), nunca `NaN` ou `Infinity`.
+9. **Composição tributária do patrimônio (Isento vs. Sujeito a Imposto):**
+   - Um ativo é classificado como isento quando `tributacao === 'Isento'` ou `tipoAtivo` indica isenção (`isent`).
+   - `patrimonioIsentoCents + patrimonioTributavelCents = patrimonioTotalCents`, com percentuais escalonados em `BigInt` somando `100,00%` quando `patrimonioTotalCents > 0` (e `0%` / `0%` em carteira vazia).

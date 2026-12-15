@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { consolidarMes, consolidarAno, detectarAlertasConcentracao } from '../src/domain/calculator.js';
+import { consolidarMes, consolidarAno } from '../src/domain/calculator.js';
 import { SAMPLE_PORTFOLIO_ENTRIES } from '../src/domain/storage.js';
 import {
   formatSignedPp,
   formatSignedBps,
   renderDonutSvg,
   renderBarsVsCdiSvg,
+  renderTaxPieSvg,
   renderExecutiveReportHtml
 } from '../src/domain/report.js';
 
@@ -36,8 +37,6 @@ test('@spec:AC-019 @principle:P-003 Sinal negativo explícito do Alpha (-0,01 p.
     generatedDate: '07/12/2026',
     resumoMes: mes,
     resumoAno: anual,
-    alertasConcentracao: detectarAlertasConcentracao(mes.instituicoes, 35),
-    limiteConcentracaoPct: 35,
     aliquotaIrPct: 15
   });
 
@@ -99,8 +98,6 @@ test('@spec:AC-021 Relatório A4 em 2 páginas filtra meses vazios no histórico
     generatedDate: '07/12/2026',
     resumoMes: mes,
     resumoAno: anual,
-    alertasConcentracao: detectarAlertasConcentracao(mes.instituicoes, 35),
-    limiteConcentracaoPct: 35,
     aliquotaIrPct: 15
   });
 
@@ -125,12 +122,25 @@ test('@spec:AC-021 Relatório A4 em 2 páginas filtra meses vazios no histórico
     generatedDate: '07/12/2026',
     resumoMes: multiMes,
     resumoAno: consolidarAno({ 1: SAMPLE_PORTFOLIO_ENTRIES }, yearBench),
-    alertasConcentracao: detectarAlertasConcentracao(multiMes.instituicoes, 35),
-    limiteConcentracaoPct: 35,
     aliquotaIrPct: 15
   });
   assert.match(multiHtml, /Total por Classe/);
-  assert.match(multiHtml, /&gt;35%/);
+  assert.match(multiHtml, /Composição Tributária do Patrimônio/);
+  assert.match(multiHtml, /Isento de Imposto:/);
+  assert.match(multiHtml, /Sujeito a Imposto:/);
+  // Na carteira demo: R$ 1.500.000 + R$ 800.000 = R$ 2.300.000 (23,00%) isento e R$ 7.700.000 (77,00%) tributável
+  assert.match(multiHtml, /23,00%/);
+  assert.match(multiHtml, /77,00%/);
+  assert.match(multiHtml, /Gráfico de pizza: Isento de Imposto 23,00% vs\. Sujeito a Imposto 77,00%/);
+  assert.match(multiHtml, /<path d="M 50 50/);
+
+  // Casos extremos do gráfico de pizza tributário (0%, 100% isento e 100% tributável)
+  assert.match(renderTaxPieSvg({ isentoPct: 0, tributavelPct: 0 }), /<circle/);
+  assert.match(renderTaxPieSvg({ isentoPct: 100, tributavelPct: 0 }), /#16A34A/i);
+  assert.match(renderTaxPieSvg({ isentoPct: 0, tributavelPct: 100 }, { theme: 'dark' }), /#3F3F46/i);
+  assert.equal(multiHtml.includes('Alerta de Concentração'), false);
+  assert.equal(multiHtml.includes('rpt-alert'), false);
+  assert.equal(multiHtml.includes('rpt-badge-warn'), false);
 });
 
 test('@spec:AC-022 Regras CSS @page A4, print-color-adjust exact, nowrap/tabular-nums e container exclusivo de impressão', () => {

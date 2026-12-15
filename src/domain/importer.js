@@ -1,4 +1,8 @@
-import { VALID_CLASSES, VALID_TRIBUTACOES } from './calculator.js';
+import {
+  VALID_CLASSES,
+  VALID_TRIBUTACOES,
+  normalizeAssetType
+} from './calculator.js';
 
 const MONTH_NAMES_CSV = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -36,18 +40,26 @@ function normalizeClasse(raw) {
   const lower = text.toLowerCase();
   const match = VALID_CLASSES.find((c) => c.toLowerCase() === lower);
   if (match) return match;
-  if (lower.includes('prev')) return 'Previdência';
-  if (lower.includes('fixa') || lower.includes('cdb') || lower.includes('lci') || lower.includes('lca') || lower.includes('tesouro')) {
+  const plain = lower.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (plain.includes('pos') && plain.includes('fix')) return 'Pós fixado';
+  if (plain.includes('pre') && plain.includes('fix')) return 'Pré-Fixado';
+  if (plain.includes('inflac') || plain.includes('ipca')) return 'Inflação';
+  if (plain.includes('multimercado')) return 'Multimercado';
+  if (plain.includes('rv local')) return 'RV Local';
+  if (plain.includes('alternativ') || plain.includes('hedge')) return 'Alternativos/Hedge';
+  if (plain === 'caixa') return 'Caixa';
+  if (plain.includes('prev')) return 'Previdência';
+  if (plain.includes('fixa') || plain.includes('cdb') || plain.includes('lci') || plain.includes('lca') || plain.includes('tesouro')) {
     return 'Renda Fixa';
   }
-  if (lower.includes('vari') || lower.includes('aç') || lower.includes('acao') || lower.includes('fii')) {
+  if (plain.includes('vari') || plain.includes('acao') || plain.includes('fii')) {
     return 'Renda Variável';
   }
-  if (lower.includes('ext') || lower.includes('dolar') || lower.includes('dólar') || lower.includes('offshore')) {
+  if (plain.includes('ext') || plain.includes('dolar') || plain.includes('offshore')) {
     return 'Exterior';
   }
-  if (lower.includes('fundo') || lower.includes('multi')) return 'Fundos';
-  return 'Outros';
+  if (plain.includes('fundo') || plain.includes('multi')) return 'Fundos';
+  return text;
 }
 
 function normalizeTributacao(raw) {
@@ -150,6 +162,7 @@ export function parseTabularPortfolio(text) {
     const fundo = cells[1];
 
     let classe = 'Fundos';
+    let tipoAtivo = '';
     let valorRaw;
     let retornoRaw;
     let tributacao = 'Tributado';
@@ -178,6 +191,7 @@ export function parseTabularPortfolio(text) {
           movimentacaoLiquida = parsedMov;
         }
       }
+      if (cells[9]) tipoAtivo = normalizeAssetType(cells[9]);
     }
 
     const valor = parsePtNumber(valorRaw);
@@ -200,6 +214,7 @@ export function parseTabularPortfolio(text) {
       instituicao,
       fundo,
       classe,
+      tipoAtivo,
       tributacao,
       regimeIrPrevidencia: null,
       taxaAdminPct,
@@ -236,6 +251,7 @@ export function exportMonthToCsv(consolidado, { clientName = '', year = '', mont
     'Instituição',
     'Fundo',
     'Classe',
+    'Tipo de Ativo',
     'Tributação',
     'Regime IR',
     'Taxa Adm (% a.a.)',
@@ -259,6 +275,7 @@ export function exportMonthToCsv(consolidado, { clientName = '', year = '', mont
         item.instituicao,
         item.fundo,
         item.classe,
+        item.tipoAtivo || '',
         item.tributacao,
         item.regimeIrPrevidencia || '',
         item.taxaAdminPct !== null ? formatPtCsvNum(item.taxaAdminPct, 2) : '',

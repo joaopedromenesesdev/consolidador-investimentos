@@ -18,6 +18,87 @@
       "primeiraVez": "2026-12-07T03:35:52.363Z",
       "ultimaVez": "2026-12-07T03:35:52.363Z",
       "gitRev": "b15aa15"
+    },
+    "VERIFY_OBSOLETO::consolidacao-mensal-anual::—": {
+      "codigo": "VERIFY_OBSOLETO",
+      "feature": "consolidacao-mensal-anual",
+      "ref": "—",
+      "ocorrencias": 2,
+      "primeiraVez": "2026-12-09T13:54:07.205Z",
+      "ultimaVez": "2026-12-14T03:11:01.398Z",
+      "gitRev": "561f8ae"
+    },
+    "VERIFY_OBSOLETO::evolucao-glass-box-benchmarks::—": {
+      "codigo": "VERIFY_OBSOLETO",
+      "feature": "evolucao-glass-box-benchmarks",
+      "ref": "—",
+      "ocorrencias": 2,
+      "primeiraVez": "2026-12-09T13:54:07.207Z",
+      "ultimaVez": "2026-12-14T03:11:01.399Z",
+      "gitRev": "561f8ae"
+    },
+    "VERIFY_OBSOLETO::relatorio-executivo-pdf::—": {
+      "codigo": "VERIFY_OBSOLETO",
+      "feature": "relatorio-executivo-pdf",
+      "ref": "—",
+      "ocorrencias": 2,
+      "primeiraVez": "2026-12-09T13:54:07.207Z",
+      "ultimaVez": "2026-12-14T03:11:01.399Z",
+      "gitRev": "561f8ae"
+    },
+    "ARQUIVO_ORFAO::—::src/domain/bank-profiles.js": {
+      "codigo": "ARQUIVO_ORFAO",
+      "feature": "—",
+      "ref": "src/domain/bank-profiles.js",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-10T15:11:09.893Z",
+      "ultimaVez": "2026-12-10T15:11:09.895Z",
+      "gitRev": "561f8ae"
+    },
+    "ARQUIVO_ORFAO::—::src/domain/file-parsers.js": {
+      "codigo": "ARQUIVO_ORFAO",
+      "feature": "—",
+      "ref": "src/domain/file-parsers.js",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-10T15:11:09.895Z",
+      "ultimaVez": "2026-12-10T15:11:09.895Z",
+      "gitRev": "561f8ae"
+    },
+    "VERIFY_OBSOLETO::importacao-multi-instituicao::—": {
+      "codigo": "VERIFY_OBSOLETO",
+      "feature": "importacao-multi-instituicao",
+      "ref": "—",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-14T03:11:01.399Z",
+      "ultimaVez": "2026-12-14T03:11:01.399Z",
+      "gitRev": "561f8ae"
+    },
+    "ARQUIVO_ORFAO::—::src/domain/bank-pdf-parsers.js": {
+      "codigo": "ARQUIVO_ORFAO",
+      "feature": "—",
+      "ref": "src/domain/bank-pdf-parsers.js",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-14T03:11:01.399Z",
+      "ultimaVez": "2026-12-14T03:11:01.399Z",
+      "gitRev": "561f8ae"
+    },
+    "ARQUIVO_ORFAO::—::src/pdf-reader.js": {
+      "codigo": "ARQUIVO_ORFAO",
+      "feature": "—",
+      "ref": "src/pdf-reader.js",
+      "ocorrencias": 1,
+      "primeiraVez": "2026-12-14T03:11:01.399Z",
+      "ultimaVez": "2026-12-14T03:11:01.399Z",
+      "gitRev": "561f8ae"
+    },
+    "PRINCIPIO_VIOLADO::—::P-001": {
+      "codigo": "PRINCIPIO_VIOLADO",
+      "feature": "—",
+      "ref": "P-001",
+      "ocorrencias": 3,
+      "primeiraVez": "2026-12-14T03:11:01.399Z",
+      "ultimaVez": "2026-12-14T03:11:01.399Z",
+      "gitRev": "561f8ae"
     }
   }
 }

@@ -48,13 +48,12 @@
         <button type="button" id="load-sample-btn" class="btn btn-subtle">
           Carregar demo
         </button>
+        <button type="button" id="toggle-importer-btn" class="btn">
+          Importar Relatórios PDF
+        </button>
         <button type="button" id="backup-export-btn" class="btn btn-subtle">
           Backup JSON
         </button>
-        <label class="btn btn-subtle file-btn" for="backup-import-input">
-          Restaurar JSON
-          <input id="backup-import-input" type="file" accept=".json,application/json" class="sr-only" />
-        </label>
         <button type="button" id="print-report-btn" class="btn btn-primary">
           Gerar Relatório PDF
         </button>
@@ -97,21 +96,135 @@
             <option value="22.5">22,5%</option>
           </select>
         </label>
-        <label class="field-inline" for="concentration-limit-input">
-          <span class="label-muted">Alerta Banco (&gt;%)</span>
-          <input id="concentration-limit-input" type="text" inputmode="decimal" class="input-compact mono" />
-        </label>
       </div>
     </section>
 
     <p id="status-banner" class="status-banner is-hidden no-print" role="status"></p>
+
+    <!-- Painel Unificado de Importação Multi-Instituição (Relatórios PDF) -->
+    <section id="importer-panel" class="panel importer-panel is-hidden no-print" aria-label="Importar relatórios PDF de instituições bancárias">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Importar Relatórios PDF — Consolidação Multi-Instituição</h2>
+          <span class="label-muted">Informe quantas instituições bancárias deseja consolidar e faça upload do relatório em PDF de cada banco.</span>
+        </div>
+        <div class="btn-group">
+          <button type="button" id="import-tab-multi" class="btn btn-sm btn-active">Upload PDF por Instituição</button>
+          <button type="button" id="import-tab-paste" class="btn btn-sm">Colar Texto / CSV</button>
+          <button type="button" id="importer-close-btn" class="btn btn-sm">Fechar</button>
+        </div>
+      </div>
+
+      <!-- Modo 1: Upload PDF por Instituição -->
+      <div id="import-multi-view" class="import-view">
+        <div class="import-count-bar">
+          <label class="field-inline" for="import-bank-count">
+            <span class="label-muted">Quantas instituições bancárias deseja enviar?</span>
+            <div class="stepper-group">
+              <button type="button" id="import-bank-dec" class="btn btn-sm" aria-label="Diminuir quantidade de instituições">−</button>
+              <input
+                id="import-bank-count"
+                type="number"
+                min="1"
+                max="20"
+                step="1"
+                value="2"
+                class="input-compact mono"
+                aria-label="Quantidade de instituições bancárias"
+              />
+              <button type="button" id="import-bank-inc" class="btn btn-sm" aria-label="Aumentar quantidade de instituições">+</button>
+            </div>
+          </label>
+          <div class="btn-group">
+            <label class="btn btn-sm btn-primary file-btn" for="import-bulk-pdf-input">
+              Selecionar vários PDFs
+              <input id="import-bulk-pdf-input" type="file" accept=".pdf,application/pdf" multiple class="sr-only" />
+            </label>
+            <button type="button" id="import-clear-slots-btn" class="btn btn-sm btn-subtle">Limpar PDFs</button>
+          </div>
+        </div>
+
+        <div id="import-slots-grid" class="import-slots-grid"></div>
+
+        <!-- Prévia Consolidada Editável -->
+        <div id="multi-import-review" class="multi-import-review is-hidden">
+          <div class="review-summary-bar">
+            <div class="review-summary-main">
+              <span class="kpi-label">Prévia Consolidada (Editável)</span>
+              <div id="multi-import-total-summary" class="review-total-line mono"></div>
+              <div id="multi-import-bank-breakdown" class="label-muted mono"></div>
+            </div>
+            <div id="multi-import-inferred-note" class="review-note is-hidden"></div>
+          </div>
+
+          <div id="multi-import-meta-bar" class="review-meta-bar is-hidden"></div>
+
+          <div class="table-wrap review-table-wrap">
+            <table class="data-table review-table">
+              <thead>
+                <tr>
+                  <th>Instituição</th>
+                  <th>Fundo / Ativo</th>
+                  <th>Classe de Ativo</th>
+                  <th>Tipo de Ativo</th>
+                  <th>Tributação</th>
+                  <th class="num">Valor (R$)</th>
+                  <th class="num">Retorno (%)</th>
+                  <th class="actions-col"></th>
+                </tr>
+              </thead>
+              <tbody id="multi-import-review-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="import-confirm-bar">
+            <label class="field-inline" for="multi-import-mode">
+              <span class="label-muted">Ao gravar no mês selecionado:</span>
+              <select id="multi-import-mode" aria-label="Modo de gravação dos lançamentos importados">
+                <option value="replace-institutions" selected>Substituir apenas as instituições enviadas</option>
+                <option value="replace-month">Substituir todo o mês</option>
+                <option value="append">Acrescentar aos lançamentos existentes</option>
+              </select>
+            </label>
+            <button type="button" id="multi-import-confirm-btn" class="btn btn-primary" disabled>
+              Consolidar na Carteira
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modo 2: Colar CSV / TSV -->
+      <div id="import-paste-view" class="import-view is-hidden">
+        <div class="panel-header">
+          <div>
+            <strong class="importer-title">Colar tabela do Excel ou Google Sheets (CSV / TSV)</strong>
+            <div class="label-muted">Formato: Instituição ; Fundo ; Classe ; Valor (R$) ; Retorno (%) [; Tributação]</div>
+          </div>
+          <label class="btn btn-sm file-btn" for="csv-file-input">
+            Carregar arquivo .CSV
+            <input id="csv-file-input" type="file" accept=".csv,.tsv,.txt" class="sr-only" />
+          </label>
+        </div>
+        <textarea
+          id="importer-textarea"
+          rows="5"
+          class="mono"
+          placeholder="Safra	Kinea Alpes Prev	Pós fixado	1.500.000,00	1,15%&#10;Itaú	LCI 2028	Inflação	500.000,00	0,85%"
+        ></textarea>
+        <div class="btn-group">
+          <button type="button" id="importer-preview-btn" class="btn">Pré-visualizar</button>
+          <button type="button" id="importer-confirm-btn" class="btn btn-primary" disabled>Gravar linhas válidas</button>
+        </div>
+        <div id="importer-preview-box" class="importer-preview is-hidden"></div>
+      </div>
+    </section>
 
     <!-- 2. KPIs Consolidados do Mês -->
     <section id="month-kpis" class="kpi-grid" aria-label="Resumo consolidado do mês">
       <article class="kpi-card">
         <span class="kpi-label">Patrimônio Total</span>
         <strong id="kpi-patrimonio" class="kpi-value mono">R$ 0,00</strong>
-        <span id="kpi-movimentacao" class="kpi-sub mono">Mov. líquida: R$ 0,00</span>
+        <span id="kpi-contagem-patrimonio" class="kpi-sub mono">0 bancos · 0 fundos</span>
       </article>
       <article class="kpi-card kpi-card-interactive" id="kpi-month-xray-toggle" tabindex="0" role="button" aria-expanded="false" aria-controls="xray-month-panel">
         <div class="kpi-label-row">
@@ -136,6 +249,28 @@
       </article>
     </section>
 
+    <!-- Composição Tributária (Isento vs. Sujeito a Imposto) -->
+    <section id="tax-composition-panel" class="tax-composition" aria-label="Composição tributária do patrimônio">
+      <div id="tax-pie-wrap" class="tax-pie-wrap"></div>
+      <div class="tax-comp-info">
+        <span class="kpi-label">Composição Tributária do Patrimônio</span>
+        <div class="tax-comp-metrics mono">
+          <span class="tax-metric-item">
+            <span class="tax-dot tax-dot-exempt" aria-hidden="true"></span>
+            <span class="label-muted">Isento de Imposto:</span>
+            <strong id="tax-isento-pct" class="is-positive">0,00%</strong>
+            <span id="tax-isento-detail" class="tax-detail">R$ 0,00 · 0 ativos</span>
+          </span>
+          <span class="tax-metric-item">
+            <span class="tax-dot tax-dot-taxable" aria-hidden="true"></span>
+            <span class="label-muted">Sujeito a Imposto:</span>
+            <strong id="tax-tributavel-pct">0,00%</strong>
+            <span id="tax-tributavel-detail" class="tax-detail">R$ 0,00 · 0 ativos</span>
+          </span>
+        </div>
+      </div>
+    </section>
+
     <!-- Raio-X de Auditoria Inline (Mês) -->
     <section id="xray-month-panel" class="panel xray-panel is-hidden no-print" aria-label="Memória de cálculo do mês">
       <div class="panel-header">
@@ -157,9 +292,7 @@
         </div>
         <div class="btn-group no-print">
           <button type="button" id="clone-prev-btn" class="btn">Clonar mês anterior</button>
-          <button type="button" id="toggle-importer-btn" class="btn">Importar CSV / Excel</button>
           <button type="button" id="sort-contrib-btn" class="btn">Ordenar: Contribuição</button>
-          <button type="button" id="export-csv-month-btn" class="btn btn-subtle">Exportar CSV</button>
         </div>
       </div>
 
@@ -170,32 +303,6 @@
           <button type="button" id="clone-confirm-yes" class="btn btn-primary btn-sm">Substituir</button>
           <button type="button" id="clone-confirm-no" class="btn btn-sm">Cancelar</button>
         </div>
-      </div>
-
-      <!-- Importador Universal CSV / TSV Colapsável -->
-      <div id="importer-panel" class="importer-panel is-hidden no-print">
-        <div class="panel-header">
-          <div>
-            <strong class="importer-title">Importador Universal CSV / TSV (Cole do Excel ou Google Sheets)</strong>
-            <div class="label-muted">Formato: Instituição ; Fundo ; Classe ; Valor (R$) ; Retorno (%) [; Tributação ; Taxa Adm ; Liquidez ; Movimentação]</div>
-          </div>
-          <label class="btn btn-sm file-btn" for="csv-file-input">
-            Carregar arquivo .CSV
-            <input id="csv-file-input" type="file" accept=".csv,.tsv,.txt" class="sr-only" />
-          </label>
-        </div>
-        <textarea
-          id="importer-textarea"
-          rows="5"
-          class="mono"
-          placeholder="Safra	Kinea Alpes Prev	Previdência	1.500.000,00	1,15%&#10;Itaú	LCI 2028	Renda Fixa	500.000,00	0,85%"
-        ></textarea>
-        <div class="btn-group">
-          <button type="button" id="importer-preview-btn" class="btn">Pré-visualizar</button>
-          <button type="button" id="importer-confirm-btn" class="btn btn-primary" disabled>Gravar linhas válidas</button>
-          <button type="button" id="importer-close-btn" class="btn">Fechar</button>
-        </div>
-        <div id="importer-preview-box" class="importer-preview is-hidden"></div>
       </div>
 
       <!-- Formulário de Cadastro / Edição -->
@@ -210,7 +317,19 @@
               placeholder="Ex.: Safra, BTG, Itaú, XP"
               required
             />
-            <datalist id="instituicoes-datalist"></datalist>
+            <datalist id="instituicoes-datalist">
+              <option value="XP"></option>
+              <option value="BTG"></option>
+              <option value="Safra"></option>
+              <option value="Itaú"></option>
+              <option value="Bradesco"></option>
+              <option value="Caixa"></option>
+              <option value="Santander"></option>
+              <option value="Banco do Brasil"></option>
+              <option value="C6"></option>
+              <option value="Inter"></option>
+              <option value="NU"></option>
+            </datalist>
           </label>
           <label class="field-stack">
             <span class="label-muted">Fundo / Ativo</span>
@@ -222,14 +341,51 @@
             />
           </label>
           <label class="field-stack">
-            <span class="label-muted">Classe</span>
-            <select id="entry-classe">
-              <option value="Renda Fixa">Renda Fixa</option>
-              <option value="Fundos" selected>Fundos</option>
-              <option value="Previdência">Previdência</option>
-              <option value="Renda Variável">Renda Variável</option>
-              <option value="Exterior">Exterior</option>
-              <option value="Outros">Outros</option>
+            <span class="label-muted">Classe de Ativo</span>
+            <input
+              id="entry-classe"
+              type="text"
+              list="classes-datalist"
+              placeholder="Ex.: Pós fixado, Inflação, RV Local"
+              required
+            />
+            <datalist id="classes-datalist">
+              <option value="Pós fixado"></option>
+              <option value="Pré-Fixado"></option>
+              <option value="Inflação"></option>
+              <option value="Multimercado"></option>
+              <option value="RV Local"></option>
+              <option value="Alternativos/Hedge"></option>
+              <option value="Caixa"></option>
+            </datalist>
+          </label>
+          <label class="field-stack">
+            <span class="label-muted">Tipo de Ativo</span>
+            <input
+              id="entry-tipo-ativo"
+              type="text"
+              list="tipos-ativo-datalist"
+              placeholder="Ex.: Fundos, Renda Fixa, Previdência"
+            />
+            <datalist id="tipos-ativo-datalist">
+              <option value="Fundos"></option>
+              <option value="Renda Fixa (Emissão Bancária, Crédito Privado, TPF)"></option>
+              <option value="Renda Variável"></option>
+              <option value="Alternativos (FIIs, Estruturadas, COE, Cripto)"></option>
+              <option value="Previdência"></option>
+              <option value="Offshore"></option>
+            </datalist>
+          </label>
+        </div>
+
+        <div class="entry-form-meta">
+          <label class="field-stack">
+            <span class="label-muted">Tributação</span>
+            <select id="entry-tributacao">
+              <option value="Tributado">Tributado</option>
+              <option value="Isento">Isento (LCI/LCA/CRI/CRA)</option>
+              <option value="VGBL">VGBL</option>
+              <option value="PGBL">PGBL</option>
             </select>
           </label>
           <label class="field-stack">
@@ -244,38 +400,6 @@
             <button type="submit" id="entry-submit-btn" class="btn btn-primary">Adicionar</button>
             <button type="button" id="entry-cancel-btn" class="btn is-hidden">Cancelar</button>
           </div>
-        </div>
-
-        <div class="entry-form-meta">
-          <label class="field-stack">
-            <span class="label-muted">Tributação</span>
-            <select id="entry-tributacao">
-              <option value="Tributado">Tributado</option>
-              <option value="Isento">Isento (LCI/LCA/CRI/CRA)</option>
-              <option value="VGBL">VGBL</option>
-              <option value="PGBL">PGBL</option>
-            </select>
-          </label>
-          <label class="field-stack">
-            <span class="label-muted">Regime IR (Prev.)</span>
-            <select id="entry-regime-ir">
-              <option value="">Não aplicável</option>
-              <option value="Regressivo">Regressivo</option>
-              <option value="Progressivo">Progressivo</option>
-            </select>
-          </label>
-          <label class="field-stack">
-            <span class="label-muted">Taxa Adm (% a.a.)</span>
-            <input id="entry-taxa-adm" type="text" inputmode="decimal" placeholder="Ex.: 1,50" />
-          </label>
-          <label class="field-stack">
-            <span class="label-muted">Liquidez</span>
-            <input id="entry-liquidez" type="text" placeholder="Ex.: D+0, D+30, Venc. 2028" />
-          </label>
-          <label class="field-stack">
-            <span class="label-muted">Mov. Líquida (R$)</span>
-            <input id="entry-movimentacao" type="text" inputmode="decimal" placeholder="Aporte + / Resgate -" />
-          </label>
         </div>
       </form>
       <p id="form-error" class="form-error is-hidden no-print" role="alert"></p>
@@ -308,14 +432,12 @@
           <span id="institutions-count" class="label-muted mono">0 bancos</span>
         </div>
 
-        <div id="concentration-alerts" class="alert-strip is-hidden" role="status"></div>
-
         <div class="table-wrap">
           <table class="data-table">
             <thead>
               <tr>
                 <th>Instituição</th>
-                <th class="num">Fundos</th>
+                <th class="num">Ativos</th>
                 <th class="num">Patrimônio (R$)</th>
                 <th class="num">Peso (%)</th>
                 <th class="num">Retorno (%)</th>
@@ -421,7 +543,6 @@
             <span class="label-muted">Retorno Real Anual</span>
             <strong id="annual-retorno-real" class="annual-value mono">0,00%</strong>
           </div>
-          <button type="button" id="export-csv-year-btn" class="btn btn-subtle no-print">Exportar CSV Anual</button>
         </div>
       </div>
 

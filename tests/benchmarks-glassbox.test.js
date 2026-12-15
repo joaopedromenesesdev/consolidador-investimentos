@@ -8,7 +8,9 @@ import {
   calcularAlphaCdi,
   calcularGrossUp,
   detectarAlertasConcentracao,
-  simularImpactoTaxaAdmin
+  simularImpactoTaxaAdmin,
+  calcularComposicaoTributaria,
+  isAtivoIsento
 } from '../src/domain/calculator.js';
 
 test('@spec:AC-010 @principle:P-003 Consolidado por Classe de Ativo calcula patrimônio, pesos (100%), retorno ponderado e separa movimentação líquida', () => {
@@ -222,4 +224,75 @@ test('@spec:AC-017 @principle:P-003 Alertas de concentração por banco e simula
   });
   assert.equal(simZero.projecoes[0].economia, 0);
   assert.ok(Number.isFinite(simZero.projecoes[0].saldoNovo));
+});
+
+test('@principle:P-003 Composição tributária calcula % e R$ Isento vs. Sujeito a Imposto em centavos/BigInt por tributação ou tipo de ativo', () => {
+  const mes = consolidarMes(
+    [
+      {
+        instituicao: 'Itaú',
+        fundo: 'LCI 2028',
+        classe: 'Pós fixado',
+        tipoAtivo: 'Renda Fixa (Emissão Bancária, Crédito Privado, TPF)',
+        tributacao: 'Isento',
+        valor: 2_500_000.1,
+        retornoPct: 1.0
+      },
+      {
+        instituicao: 'BTG',
+        fundo: 'CRI Inflação 2030',
+        classe: 'Inflação',
+        tipoAtivo: 'Isento',
+        tributacao: 'Tributado',
+        valor: 1_500_000.2,
+        retornoPct: 1.1
+      },
+      {
+        instituicao: 'XP',
+        fundo: 'XP Macro FIM',
+        classe: 'Multimercado',
+        tipoAtivo: 'Fundos',
+        tributacao: 'Tributado',
+        valor: 4_000_000.0,
+        retornoPct: 1.2
+      },
+      {
+        instituicao: 'Safra',
+        fundo: 'Safra Prev VGBL',
+        classe: 'Pós fixado',
+        tipoAtivo: 'Previdência',
+        tributacao: 'VGBL',
+        valor: 1_999_999.7,
+        retornoPct: 1.05
+      }
+    ],
+    { aliquotaIrPct: 15 }
+  );
+
+  assert.equal(isAtivoIsento({ tributacao: 'Isento' }), true);
+  assert.equal(isAtivoIsento({ tributacao: 'Tributado', tipoAtivo: 'Isento' }), true);
+  assert.equal(isAtivoIsento({ tributacao: 'Tributado', tipoAtivo: 'Renda Fixa Isenta' }), true);
+  assert.equal(isAtivoIsento({ tributacao: 'VGBL', tipoAtivo: 'Previdência' }), false);
+
+  const tax = mes.tributacaoResumo;
+  assert.equal(tax.quantidadeIsentos, 2);
+  assert.equal(tax.quantidadeTributaveis, 2);
+  assert.equal(tax.patrimonioIsentoCents, 400_000_030);
+  assert.equal(tax.patrimonioTributavelCents, 599_999_970);
+  assert.equal(tax.patrimonioIsentoCents + tax.patrimonioTributavelCents, mes.patrimonioTotalCents);
+  assert.ok(Math.abs(tax.isentoPct - 40.000003) < 1e-6);
+  assert.ok(Math.abs(tax.tributavelPct - 59.999997) < 1e-6);
+  assert.ok(Math.abs(tax.isentoPct + tax.tributavelPct - 100) < 1e-9);
+
+  // Ativo marcado como isento via tipoAtivo também recebe Gross-Up
+  const cri = mes.itens.find((i) => i.fundo === 'CRI Inflação 2030');
+  assert.equal(cri.isento, true);
+  assert.ok(cri.grossUpPct !== null && cri.grossUpPct > cri.retornoPct);
+
+  // Carteira vazia retorna 0% / 0% sem NaN
+  const vazio = calcularComposicaoTributaria([]);
+  assert.equal(vazio.isentoPct, 0);
+  assert.equal(vazio.tributavelPct, 0);
+  assert.equal(vazio.patrimonioIsento, 0);
+  assert.equal(vazio.patrimonioTributavel, 0);
 });

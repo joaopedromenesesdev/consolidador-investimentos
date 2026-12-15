@@ -47,6 +47,7 @@ test('@spec:AC-009 Retrocompatibilidade total do schema de ativos e persistênci
   const migrated = store.getEntries('cli_1', 2026, 1)[0];
 
   assert.equal(migrated.classe, 'Fundos');
+  assert.equal(migrated.tipoAtivo, '');
   assert.equal(migrated.tributacao, 'Tributado');
   assert.equal(migrated.regimeIrPrevidencia, null);
   assert.equal(migrated.taxaAdminPct, null);
@@ -56,7 +57,8 @@ test('@spec:AC-009 Retrocompatibilidade total do schema de ativos e persistênci
   const created = store.addEntry(2026, 1, {
     instituicao: 'Safra',
     fundo: 'Safra Prev Soberano',
-    classe: 'Previdência',
+    classe: 'Pós fixado',
+    tipoAtivo: 'Previdência',
     tributacao: 'VGBL',
     regimeIrPrevidencia: 'Regressivo',
     taxaAdminPct: 0.5,
@@ -66,7 +68,8 @@ test('@spec:AC-009 Retrocompatibilidade total do schema de ativos e persistênci
     retornoPct: 1.15
   });
 
-  assert.equal(created.classe, 'Previdência');
+  assert.equal(created.classe, 'Pós fixado');
+  assert.equal(created.tipoAtivo, 'Previdência');
   assert.equal(created.tributacao, 'VGBL');
   assert.equal(created.regimeIrPrevidencia, 'Regressivo');
   assert.equal(created.taxaAdminPct, 0.5);
@@ -187,12 +190,33 @@ test('@spec:AC-018 Interface contém consolidado por classe, benchmarks, Raio-X 
   assert.match(html, /id="xray-annual-panel"/);
   assert.match(html, /id="clone-prev-btn"/);
   assert.match(html, /id="importer-panel"/);
+  assert.match(html, /id="toggle-importer-btn"[^>]*>\s*Importar Relatórios PDF\s*<\/button>/);
+  assert.match(html, /id="import-bank-count"/);
+  assert.match(html, /id="import-slots-grid"/);
+  assert.match(html, /id="multi-import-review"/);
+  assert.match(html, /id="multi-import-mode"/);
+  assert.match(html, /id="multi-import-confirm-btn"/);
   assert.match(html, /id="backup-export-btn"/);
-  assert.match(html, /id="backup-import-input"/);
-  assert.match(html, /id="export-csv-month-btn"/);
   assert.match(html, /id="print-report-btn"/);
   assert.match(html, /id="previdencia-panel"/);
-  assert.match(html, /id="concentration-limit-input"/);
+  assert.match(html, /id="tax-composition-panel"/);
+  assert.match(html, /id="tax-pie-wrap"/);
+  assert.match(html, /id="tax-isento-pct"/);
+  assert.match(html, /id="tax-tributavel-pct"/);
+  assert.match(html, /id="instituicoes-datalist"[\s\S]*Caixa[\s\S]*Santander[\s\S]*Banco do Brasil[\s\S]*C6[\s\S]*Inter[\s\S]*NU/);
+  assert.match(html, /id="entry-classe"[\s\S]*list="classes-datalist"/);
+  assert.match(html, /id="classes-datalist"[\s\S]*Pós fixado[\s\S]*Pré-Fixado[\s\S]*Inflação[\s\S]*Multimercado[\s\S]*RV Local[\s\S]*Alternativos\/Hedge[\s\S]*Caixa/);
+  assert.match(html, /id="entry-tipo-ativo"[\s\S]*list="tipos-ativo-datalist"/);
+  assert.match(html, /id="tipos-ativo-datalist"[\s\S]*Fundos[\s\S]*Renda Fixa \(Emissão Bancária, Crédito Privado, TPF\)[\s\S]*Renda Variável[\s\S]*Alternativos \(FIIs, Estruturadas, COE, Cripto\)[\s\S]*Previdência[\s\S]*Offshore/);
+  assert.equal(html.includes('id="backup-import-input"'), false);
+  assert.equal(html.includes('id="export-csv-month-btn"'), false);
+  assert.equal(html.includes('id="export-csv-year-btn"'), false);
+  assert.equal(html.includes('id="entry-regime-ir"'), false);
+  assert.equal(html.includes('id="entry-taxa-adm"'), false);
+  assert.equal(html.includes('id="entry-liquidez"'), false);
+  assert.equal(html.includes('id="entry-movimentacao"'), false);
+  assert.equal(html.includes('id="concentration-limit-input"'), false);
+  assert.equal(html.includes('id="concentration-alerts"'), false);
 
   assert.match(css, /@media print/);
   assert.match(css, /#000000/);

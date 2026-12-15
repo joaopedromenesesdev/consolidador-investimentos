@@ -97,6 +97,58 @@ function signToneClass(value) {
   return '';
 }
 
+export function renderTaxPieSvg(
+  tributacaoResumo = {},
+  { theme = 'light', size = 64 } = {}
+) {
+  const isentoPct = Math.max(0, Math.min(100, Number(tributacaoResumo?.isentoPct) || 0));
+  const tributavelPct = Math.max(0, Math.min(100, Number(tributacaoResumo?.tributavelPct) || 0));
+  const totalPct = isentoPct + tributavelPct;
+
+  const isDark = theme === 'dark';
+  const exemptColor = isDark ? '#4ADE80' : '#16A34A';
+  const taxableColor = isDark ? '#3F3F46' : '#334155';
+  const emptyColor = isDark ? '#1F1F1F' : '#E2E8F0';
+  const strokeColor = isDark ? '#0A0A0A' : '#F8FAFC';
+
+  const cx = 50;
+  const cy = 50;
+  const r = 46;
+
+  const isentoTxt = formatPercentPair(isentoPct).short;
+  const tribTxt = formatPercentPair(tributavelPct).short;
+  const ariaLabel = `Gráfico de pizza: Isento de Imposto ${isentoTxt} vs. Sujeito a Imposto ${tribTxt}`;
+
+  let body = '';
+  if (totalPct <= 0) {
+    body = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${emptyColor}" />`;
+  } else if (isentoPct >= 99.9999) {
+    body = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${exemptColor}" />`;
+  } else if (tributavelPct >= 99.9999) {
+    body = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${taxableColor}" />`;
+  } else {
+    const startAngle = -Math.PI / 2;
+    const splitAngle = startAngle + (isentoPct / 100) * 2 * Math.PI;
+    const x1 = cx + r * Math.cos(startAngle);
+    const y1 = cy + r * Math.sin(startAngle);
+    const x2 = cx + r * Math.cos(splitAngle);
+    const y2 = cy + r * Math.sin(splitAngle);
+
+    const isentoLargeArc = isentoPct > 50 ? 1 : 0;
+    const tribLargeArc = tributavelPct > 50 ? 1 : 0;
+
+    const exemptPath = `M ${cx} ${cy} L ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${isentoLargeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`;
+    const taxablePath = `M ${cx} ${cy} L ${x2.toFixed(2)} ${y2.toFixed(2)} A ${r} ${r} 0 ${tribLargeArc} 1 ${x1.toFixed(2)} ${y1.toFixed(2)} Z`;
+
+    body = `
+    <path d="${exemptPath}" fill="${exemptColor}" stroke="${strokeColor}" stroke-width="1.4" stroke-linejoin="round" />
+    <path d="${taxablePath}" fill="${taxableColor}" stroke="${strokeColor}" stroke-width="1.4" stroke-linejoin="round" />`;
+  }
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="${size}" height="${size}" role="img" aria-label="${escapeHtml(ariaLabel)}">${body}
+  </svg>`;
+}
+
 export function renderDonutSvg(instituicoes = [], patrimonioTotal = 0) {
   const items = Array.isArray(instituicoes)
     ? [...instituicoes].sort((a, b) => b.pesoCarteiraPct - a.pesoCarteiraPct)
@@ -252,8 +304,6 @@ export function renderExecutiveReportHtml({
   generatedDate = '',
   resumoMes,
   resumoAno,
-  alertasConcentracao = [],
-  limiteConcentracaoPct = 35,
   aliquotaIrPct = 15
 } = {}) {
   const mesLabel = MONTH_FULL[(Number(month) || 1) - 1] || 'Janeiro';
@@ -277,30 +327,26 @@ export function renderExecutiveReportHtml({
   const pctCdiTxt = hasItems && bench.pctCdi !== null ? `${formatPctCdi(bench.pctCdi)} CDI` : '—';
   const realMesTxt = hasItems ? formatPercentPair(bench.retornoRealPct ?? 0).short : '0,00%';
 
-  const movVal = resumoMes?.movimentacaoLiquidaTotal ?? 0;
-  const movPrefix = movVal > 0 ? '+' : '';
-  const movTxt = `Mov. líquida: ${movPrefix}${formatBRL(movVal)}`;
-
   const numBancos = resumoMes?.instituicoes?.length || 0;
   const numFundos = resumoMes?.itens?.length || 0;
   const coberturaTxt = `${numBancos} ${numBancos === 1 ? 'banco' : 'bancos'} · ${numFundos} ${numFundos === 1 ? 'fundo' : 'fundos'}`;
 
+  const tax = resumoMes?.tributacaoResumo || {
+    patrimonioIsento: 0,
+    isentoPct: 0,
+    quantidadeIsentos: 0,
+    patrimonioTributavel: 0,
+    tributavelPct: 0,
+    quantidadeTributaveis: 0
+  };
+  const taxIsentoPctTxt = formatPercentPair(tax.isentoPct).short;
+  const taxTribPctTxt = formatPercentPair(tax.tributavelPct).short;
+  const taxIsentoCountTxt = `${tax.quantidadeIsentos} ${tax.quantidadeIsentos === 1 ? 'ativo' : 'ativos'}`;
+  const taxTribCountTxt = `${tax.quantidadeTributaveis} ${tax.quantidadeTributaveis === 1 ? 'ativo' : 'ativos'}`;
+  const taxPieSvg = renderTaxPieSvg(tax, { theme: 'light', size: 54 });
+
   const donutSvg = renderDonutSvg(resumoMes?.instituicoes || [], resumoMes?.patrimonioTotal || 0);
   const barsSvg = renderBarsVsCdiSvg(resumoMes?.instituicoes || [], bench.cdiPct);
-
-  const alertBankSet = new Set((alertasConcentracao || []).map((a) => a.instituicao));
-  const alertBannerHtml =
-    alertasConcentracao && alertasConcentracao.length > 0
-      ? `<div class="rpt-alert">
-          <strong>Alerta de Concentração (&gt;${escapeHtml(String(limiteConcentracaoPct))}%):</strong>
-          ${alertasConcentracao
-            .map(
-              (a) =>
-                `${escapeHtml(a.instituicao)} com ${escapeHtml(formatPercentPair(a.pesoCarteiraPct).short)} (+${escapeHtml(formatPercentPair(a.excessoPct).short)} acima do limite)`
-            )
-            .join(' · ')}
-        </div>`
-      : '';
 
   const instRowsHtml =
     (resumoMes?.instituicoes || []).length === 0
@@ -309,15 +355,11 @@ export function renderExecutiveReportHtml({
           .map((inst) => {
             const p = formatPercentPair(inst.retornoConsolidadoPct);
             const peso = formatPercentPair(inst.pesoCarteiraPct).short;
-            const isAlert = alertBankSet.has(inst.instituicao);
-            const badge = isAlert
-              ? ` <span class="rpt-badge-warn">&gt;${escapeHtml(String(limiteConcentracaoPct))}%</span>`
-              : '';
             return `<tr>
-              <td><strong>${escapeHtml(inst.instituicao)}</strong>${badge}</td>
+              <td><strong>${escapeHtml(inst.instituicao)}</strong></td>
               <td class="rpt-num">${inst.quantidadeFundos}</td>
               <td class="rpt-num">${escapeHtml(formatBRL(inst.patrimonioTotal))}</td>
-              <td class="rpt-num ${isAlert ? 'rpt-warn-txt' : ''}">${escapeHtml(peso)}</td>
+              <td class="rpt-num">${escapeHtml(peso)}</td>
               <td class="rpt-num ${signToneClass(inst.retornoConsolidadoPct)}">${escapeHtml(p.short)} <span class="rpt-muted">(${escapeHtml(p.exact)})</span></td>
               <td class="rpt-num ${signToneClass(inst.contribuicaoPct)}">${escapeHtml(formatSignedPp(inst.contribuicaoPct))}</td>
               <td class="rpt-num">${escapeHtml(formatPctCdi(inst.pctCdi))}</td>
@@ -345,10 +387,10 @@ export function renderExecutiveReportHtml({
         .map((item) => {
           const rPair = formatPercentPair(item.retornoPct);
           const metaParts = [item.classe];
+          if (item.tipoAtivo && item.tipoAtivo.toLowerCase() !== String(item.classe || '').toLowerCase()) {
+            metaParts.push(item.tipoAtivo);
+          }
           if (item.tributacao && item.tributacao !== 'Tributado') metaParts.push(item.tributacao);
-          if (item.regimeIrPrevidencia) metaParts.push(`IR ${item.regimeIrPrevidencia}`);
-          if (item.taxaAdminPct !== null) metaParts.push(`Tx ${formatPercentPair(item.taxaAdminPct).short}`);
-          if (item.liquidez) metaParts.push(item.liquidez);
 
           const grossUpSub =
             item.grossUpPct !== null
@@ -467,7 +509,7 @@ export function renderExecutiveReportHtml({
         <div class="rpt-kpi-card">
           <div class="rpt-kpi-label">Patrimônio Total</div>
           <div class="rpt-kpi-value rpt-num-left">${escapeHtml(formatBRL(resumoMes?.patrimonioTotal ?? 0))}</div>
-          <div class="rpt-kpi-sub">${escapeHtml(movTxt)}</div>
+          <div class="rpt-kpi-sub">${escapeHtml(coberturaTxt)}</div>
         </div>
         <div class="rpt-kpi-card">
           <div class="rpt-kpi-label">Retorno Ponderado</div>
@@ -483,6 +525,27 @@ export function renderExecutiveReportHtml({
           <div class="rpt-kpi-label">Retorno Real (IPCA)</div>
           <div class="rpt-kpi-value rpt-num-left ${hasItems ? signToneClass(bench.retornoRealPct ?? 0) : ''}">${escapeHtml(realMesTxt)}</div>
           <div class="rpt-kpi-sub">${escapeHtml(coberturaTxt)}</div>
+        </div>
+      </section>
+
+      <section class="rpt-tax-card">
+        <div class="rpt-tax-pie">${taxPieSvg}</div>
+        <div class="rpt-tax-info">
+          <div class="rpt-card-title rpt-tax-title">Composição Tributária do Patrimônio</div>
+          <div class="rpt-tax-metrics">
+            <span class="rpt-tax-item">
+              <span class="rpt-tax-dot rpt-tax-dot-exempt"></span>
+              <span>Isento de Imposto:</span>
+              <strong class="rpt-pos">${escapeHtml(taxIsentoPctTxt)}</strong>
+              <span class="rpt-muted">(${escapeHtml(formatBRL(tax.patrimonioIsento))} · ${escapeHtml(taxIsentoCountTxt)})</span>
+            </span>
+            <span class="rpt-tax-item">
+              <span class="rpt-tax-dot rpt-tax-dot-taxable"></span>
+              <span>Sujeito a Imposto:</span>
+              <strong>${escapeHtml(taxTribPctTxt)}</strong>
+              <span class="rpt-muted">(${escapeHtml(formatBRL(tax.patrimonioTributavel))} · ${escapeHtml(taxTribCountTxt)})</span>
+            </span>
+          </div>
         </div>
       </section>
 
@@ -502,12 +565,11 @@ export function renderExecutiveReportHtml({
           <h2>Consolidado por Instituição (Banco)</h2>
           <span class="rpt-section-meta">${escapeHtml(coberturaTxt)}</span>
         </div>
-        ${alertBannerHtml}
         <table class="rpt-table">
           <thead>
             <tr>
               <th>Instituição</th>
-              <th class="rpt-num">Fundos</th>
+              <th class="rpt-num">Ativos</th>
               <th class="rpt-num">Patrimônio (R$)</th>
               <th class="rpt-num">Peso (%)</th>
               <th class="rpt-num">Retorno (%)</th>
