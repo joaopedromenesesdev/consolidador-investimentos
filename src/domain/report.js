@@ -91,6 +91,12 @@ function truncateLabel(text, maxLen = 12) {
   return `${clean.slice(0, maxLen - 1)}…`;
 }
 
+function formatIsoDateBR(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso ?? '').trim());
+  if (!m) return String(iso ?? '').trim();
+  return `${m[3]}/${m[2]}/${m[1]}`;
+}
+
 function signToneClass(value) {
   if (value > 0) return 'rpt-pos';
   if (value < 0) return 'rpt-neg';
@@ -391,6 +397,26 @@ export function renderExecutiveReportHtml({
             metaParts.push(item.tipoAtivo);
           }
           if (item.tributacao && item.tributacao !== 'Tributado') metaParts.push(item.tributacao);
+          if (item.dataVencimento) {
+            const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(item.dataVencimento).trim());
+            const formattedVenc = dm ? `${dm[3]}/${dm[2]}/${dm[1]}` : String(item.dataVencimento).trim();
+            metaParts.push(`Venc. ${formattedVenc}`);
+          }
+          if (item.taxaAdminPct !== null && item.taxaAdminPct !== undefined && Number.isFinite(Number(item.taxaAdminPct)) && Number(item.taxaAdminPct) > 0) {
+            metaParts.push(`Tx Adm ${formatPercentPair(Number(item.taxaAdminPct)).short} a.a.`);
+          }
+          if (item.dataVencimento) metaParts.push(`Venc. ${formatIsoDateBR(item.dataVencimento)}`);
+          if (item.taxaAdminPct !== null && Number.isFinite(item.taxaAdminPct) && item.taxaAdminPct > 0) {
+            metaParts.push(`Tx Adm ${formatPercentPair(item.taxaAdminPct).short} a.a.`);
+          }
+          if (item.dataVencimento) metaParts.push(`Venc. ${formatIsoDateBR(item.dataVencimento)}`);
+          if (item.taxaAdminPct !== null && Number.isFinite(Number(item.taxaAdminPct)) && Number(item.taxaAdminPct) > 0) {
+            metaParts.push(`Tx Adm ${formatPercentPair(Number(item.taxaAdminPct)).short} a.a.`);
+          }
+          if (item.dataVencimento) metaParts.push(`Venc. ${formatIsoDateBR(item.dataVencimento)}`);
+          if (item.taxaAdminPct !== null && item.taxaAdminPct !== undefined && Number.isFinite(Number(item.taxaAdminPct)) && Number(item.taxaAdminPct) > 0) {
+            metaParts.push(`Tx Adm ${formatPercentPair(Number(item.taxaAdminPct)).short} a.a.`);
+          }
 
           const grossUpSub =
             item.grossUpPct !== null
@@ -697,4 +723,204 @@ export function renderExecutiveReportHtml({
       </footer>
     </div>
   `;
+}
+
+export const DASHBOARD_PALETTE = Object.freeze([
+  '#3478F6',
+  '#22A872',
+  '#E09B3D',
+  '#8C6DF0',
+  '#DF665A',
+  '#5C7C8E',
+  '#C47B65',
+  '#6B8EA3'
+]);
+
+export function formatCompactBRL(value) {
+  const num = Number.isFinite(Number(value)) ? Number(value) : 0;
+  const abs = Math.abs(num);
+  const sign = num < 0 ? '-' : '';
+  if (abs >= 1_000_000_000) {
+    return `${sign}R$ ${pct2Formatter.format(abs / 1_000_000_000)}B`;
+  }
+  if (abs >= 1_000_000) {
+    return `${sign}R$ ${pct2Formatter.format(abs / 1_000_000)}M`;
+  }
+  if (abs >= 1_000) {
+    return `${sign}R$ ${pct2Formatter.format(abs / 1_000)}K`;
+  }
+  return formatBRL(num);
+}
+
+export function renderDashboardDonutSvg(items = [], patrimonioTotal = 0, palette = DASHBOARD_PALETTE) {
+  const list = Array.isArray(items) ? items : [];
+  const cx = 60;
+  const cy = 60;
+  const r = 46;
+  const circumference = 2 * Math.PI * r;
+  const centerValue = formatCompactBRL(patrimonioTotal);
+
+  if (list.length === 0 || patrimonioTotal <= 0) {
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Sem dados de alocação">
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#1F1F1C" stroke-width="14" />
+      <text x="${cx}" y="${cy - 4}" text-anchor="middle" font-size="9.5" fill="#A8A69E" font-family="Inter, sans-serif">Total</text>
+      <text x="${cx}" y="${cy + 11}" text-anchor="middle" font-size="11" font-weight="600" fill="#F5F4F0" font-family="JetBrains Mono, monospace">R$ 0</text>
+    </svg>`;
+  }
+
+  let offset = 0;
+  const arcs = [];
+  list.forEach((item, idx) => {
+    const color = item.color || palette[idx % palette.length];
+    const ratio = Math.max(0, Math.min(1, (Number(item.pesoCarteiraPct) || 0) / 100));
+    const sliceLen = ratio * circumference;
+    if (list.length === 1) {
+      arcs.push(
+        `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="14" />`
+      );
+    } else if (sliceLen > 0) {
+      const gap = 1.6;
+      const dash = Math.max(0.6, sliceLen - gap);
+      arcs.push(
+        `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="14" stroke-dasharray="${dash.toFixed(2)} ${(circumference - dash).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})" />`
+      );
+      offset += sliceLen;
+    }
+  });
+
+  const valueFontSize = centerValue.length > 9 ? '10' : '11.5';
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Gráfico Donut de Alocação">
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#1F1F1C" stroke-width="14" />
+    ${arcs.join('\n    ')}
+    <text x="${cx}" y="${cy - 5}" text-anchor="middle" font-size="9.5" fill="#A8A69E" font-family="Inter, sans-serif">Total</text>
+    <text x="${cx}" y="${cy + 11}" text-anchor="middle" font-size="${valueFontSize}" font-weight="600" fill="#F5F4F0" font-family="JetBrains Mono, monospace" style="font-variant-numeric:tabular-nums">${escapeHtml(centerValue)}</text>
+  </svg>`;
+}
+
+export function renderTaxSegmentedBarSvg(tributacaoResumo = {}) {
+  const isentoPct = Math.max(0, Math.min(100, Number(tributacaoResumo?.isentoPct) || 0));
+  const tribPct = Math.max(0, Math.min(100, Number(tributacaoResumo?.tributavelPct) || 0));
+  const total = isentoPct + tribPct;
+  const aria = `Barra de eficiência tributária: Isento ${formatPercentPair(isentoPct).short}, Tributável ${formatPercentPair(tribPct).short}`;
+
+  if (total <= 0) {
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 10" preserveAspectRatio="none" role="img" aria-label="${escapeHtml(aria)}">
+      <rect x="0" y="0" width="240" height="10" rx="5" fill="#1F1F1C" />
+    </svg>`;
+  }
+
+  const wExempt = (isentoPct / 100) * 240;
+  const wTax = Math.max(0, 240 - wExempt);
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 10" preserveAspectRatio="none" role="img" aria-label="${escapeHtml(aria)}">
+    <rect x="0" y="0" width="240" height="10" rx="5" fill="#1F1F1C" />
+    ${wExempt > 0 ? `<rect x="0" y="0" width="${wExempt.toFixed(2)}" height="10" fill="#22A872" />` : ''}
+    ${wTax > 0 ? `<rect x="${wExempt.toFixed(2)}" y="0" width="${wTax.toFixed(2)}" height="10" fill="#3478F6" />` : ''}
+  </svg>`;
+}
+
+const MONTH_ABBR_SHORT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+
+export function renderAnnualCurveSvg(anual = {}, selectedMonth = 1) {
+  const meses = Array.isArray(anual?.meses) ? anual.meses : [];
+  const active = meses.filter((m) => m.temLancamentos);
+
+  if (active.length === 0) {
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 160" role="img" aria-label="Sem dados anuais">
+      <line x1="20" y1="126" x2="980" y2="126" stroke="#2A2A27" stroke-width="1" />
+      <line x1="20" y1="84" x2="980" y2="84" stroke="#2A2A27" stroke-width="1" />
+      <line x1="20" y1="42" x2="980" y2="42" stroke="#2A2A27" stroke-width="1" />
+      <text x="500" y="88" text-anchor="middle" font-size="12" fill="#A8A69E" font-family="Inter, sans-serif">Adicione lançamentos ou carregue a carteira demo para visualizar a curva acumulada.</text>
+    </svg>`;
+  }
+
+  let accPort = 1;
+  let accCdi = 1;
+  const points = [];
+  for (const row of meses) {
+    if (row.temLancamentos) {
+      accPort *= 1 + (Number(row.retornoConsolidadoPct) || 0) / 100;
+      if (row.cdiPct !== null && Number.isFinite(Number(row.cdiPct))) {
+        accCdi *= 1 + Number(row.cdiPct) / 100;
+      }
+      points.push({
+        mes: row.mes,
+        portPct: (accPort - 1) * 100,
+        cdiPct: (accCdi - 1) * 100
+      });
+    }
+  }
+
+  const allVals = [0, ...points.flatMap((p) => [p.portPct, p.cdiPct])];
+  const minVal = Math.min(...allVals);
+  const maxVal = Math.max(...allVals);
+  const span = Math.max(0.5, maxVal - minVal);
+  const padMin = minVal - span * 0.12;
+  const padMax = maxVal + span * 0.15;
+  const domainSpan = Math.max(0.5, padMax - padMin);
+
+  const left = 26;
+  const right = 974;
+  const top = 16;
+  const bottom = 128;
+  const height = bottom - top;
+
+  const toX = (mes) => left + ((mes - 1) / 11) * (right - left);
+  const toY = (val) => bottom - ((val - padMin) / domainSpan) * height;
+  const zeroY = toY(0);
+
+  const portCoords = points.map((p) => ({ x: toX(p.mes), y: toY(p.portPct), mes: p.mes }));
+  const cdiCoords = points.map((p) => ({ x: toX(p.mes), y: toY(p.cdiPct), mes: p.mes }));
+
+  let portPath = '';
+  let areaPath = '';
+  let cdiPath = '';
+
+  if (portCoords.length === 1) {
+    const p0 = portCoords[0];
+    const startX = Math.max(left, p0.x - 42);
+    portPath = `M ${startX.toFixed(1)} ${zeroY.toFixed(1)} L ${p0.x.toFixed(1)} ${p0.y.toFixed(1)}`;
+    areaPath = `${portPath} L ${p0.x.toFixed(1)} ${bottom} L ${startX.toFixed(1)} ${bottom} Z`;
+    const c0 = cdiCoords[0];
+    cdiPath = `M ${startX.toFixed(1)} ${zeroY.toFixed(1)} L ${c0.x.toFixed(1)} ${c0.y.toFixed(1)}`;
+  } else {
+    portPath = portCoords.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+    areaPath = `${portPath} L ${portCoords[portCoords.length - 1].x.toFixed(1)} ${bottom} L ${portCoords[0].x.toFixed(1)} ${bottom} Z`;
+    cdiPath = cdiCoords.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+  }
+
+  const lastPort = portCoords[portCoords.length - 1];
+  const lastCdi = cdiCoords[cdiCoords.length - 1];
+
+  const xLabels = MONTH_ABBR_SHORT.map((lbl, idx) => {
+    const mes = idx + 1;
+    const isSel = mes === selectedMonth;
+    const x = toX(mes);
+    return `<text x="${x.toFixed(1)}" y="150" text-anchor="middle" font-size="11" font-weight="${isSel ? '600' : '400'}" fill="${isSel ? '#F5F4F0' : '#A8A69E'}" font-family="Inter, sans-serif">${lbl}</text>`;
+  }).join('\n    ');
+
+  const dotsMarkup = portCoords
+    .map((p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${p.mes === selectedMonth ? '4.5' : '3'}" fill="#22A872" stroke="#161615" stroke-width="1.5" />`)
+    .join('\n    ');
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 160" role="img" aria-label="Curva de retorno acumulado Carteira vs CDI">
+    <defs>
+      <linearGradient id="areaCarteiraGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#22A872" stop-opacity="0.24" />
+        <stop offset="100%" stop-color="#22A872" stop-opacity="0" />
+      </linearGradient>
+    </defs>
+    <line x1="${left}" y1="128" x2="${right}" y2="128" stroke="#2A2A27" stroke-width="1" />
+    <line x1="${left}" y1="90" x2="${right}" y2="90" stroke="#2A2A27" stroke-width="1" />
+    <line x1="${left}" y1="52" x2="${right}" y2="52" stroke="#2A2A27" stroke-width="1" />
+    <line x1="${left}" y1="16" x2="${right}" y2="16" stroke="#2A2A27" stroke-width="1" />
+    <path d="${areaPath}" fill="url(#areaCarteiraGrad)" />
+    <path d="${cdiPath}" fill="none" stroke="#D6D5CE" stroke-width="1.6" stroke-dasharray="5 4" />
+    <path d="${portPath}" fill="none" stroke="#22A872" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" />
+    ${dotsMarkup}
+    <circle cx="${lastCdi.x.toFixed(1)}" cy="${lastCdi.y.toFixed(1)}" r="3.2" fill="#D6D5CE" />
+    <circle cx="${lastPort.x.toFixed(1)}" cy="${lastPort.y.toFixed(1)}" r="4.2" fill="#22A872" />
+    ${xLabels}
+  </svg>`;
 }
