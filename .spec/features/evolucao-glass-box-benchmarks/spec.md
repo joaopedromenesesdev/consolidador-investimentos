@@ -73,29 +73,27 @@ Como usuário atualizando carteiras todo mês, quero clonar o mês anterior em 1
 - **Então** todos os lançamentos do último mês preenchido são copiados com novos IDs para o mês atual preservando bancos, fundos e metadados
 - **E** o mês de origem permanece inalterado
 
-#### AC-016 — Importador puro CSV/TSV e backup portátil JSON/CSV pt-BR
+#### AC-016 — Backup portátil JSON com preservação integral
 
-- **Dado** texto colado do Excel (TSV) ou arquivo CSV com delimitador `;` ou `,` e números em formato brasileiro (`pt-BR`)
-- **Quando** processo o texto pelo parser puro ou exporto/importo o backup completo em JSON e exporto CSV `pt-BR`
-- **Então** linhas válidas são convertidas para o schema enriquecido e linhas inválidas retornam diagnóstico com número da linha sem travar a importação
-- **E** o backup JSON restaura integralmente clientes, anos, benchmarks e configurações com validação estrutural
+- **Dado** uma carteira com clientes, ativos, benchmarks e configurações
+- **Quando** exporto e restauro o backup completo em JSON
+- **Então** o backup JSON restaura integralmente clientes, anos, benchmarks e configurações com validação estrutural
 
-### US-009 — Relatório Executivo PDF, Alertas de Concentração e Simulador de Previdência
+### US-009 — Relatório Executivo PDF e Alertas de Concentração
 
-Como consultor ou investidor apresentando resultados e avaliando custos, quero gerar um relatório executivo limpo via impressão PDF, receber alertas discretos de concentração por banco e simular o impacto de taxas de administração em planos de previdência.
+Como consultor ou investidor apresentando resultados, quero gerar um relatório executivo limpo via impressão PDF e receber alertas discretos de concentração por banco.
 
-#### AC-017 — Alertas de concentração por banco e simulador puro de taxa de administração em Previdência
+#### AC-017 — Alertas de concentração por banco
 
-- **Dado** instituições consolidadas com um limite configurável de concentração (padrão `35%`) e lançamentos na classe `Previdência` com taxa de administração
-- **Quando** avalio a concentração e simulo a portabilidade de uma taxa atual para uma taxa menor em 5 e 10 anos
+- **Dado** instituições consolidadas com um limite configurável de concentração (padrão `35%`)
+- **Quando** avalio a concentração por instituição
 - **Então** toda instituição com peso acima do limite é sinalizada com seu excesso em p.p.
-- **E** o simulador calcula de forma determinística em centavos os saldos projetados e a economia acumulada em 5 e 10 anos (tratando valores zerados ou taxas iguais sem `NaN`)
 
-#### AC-018 — Interface Glass-Box, Produtividade, Simulador de Previdência e Modo Impressão Executiva PDF
+#### AC-018 — Interface 100% Manual, Glass-Box, Produtividade e Modo Impressão Executiva PDF
 
 - **Dado** a aplicação web completa carregada no navegador
 - **Quando** inspeciono o HTML e CSS da aplicação
-- **Então** existem o painel Consolidado por Classe, editor de Benchmarks CDI/IPCA, Raio-X inline expansível, controles de Clonar Mês, Importador CSV/TSV colapsável, Backup JSON/CSV, botão Gerar Relatório PDF com `@media print`, alerta de concentração e simulador de Previdência
+- **Então** existem o painel Consolidado por Classe, popover de Benchmarks CDI/IPCA, auditoria inline expansível, controles de copiar mês anterior, guia inicial para mês vazio, drawer sob demanda, edição inline na tabela, Backup JSON e botão Gerar Relatório PDF com `@media print`, sem painel de importação ou simulador de previdência
 - **E** o tema em tela mantém rigorosamente `#000000`, `#222222` e `tabular-nums`
 
 ## Fora de escopo

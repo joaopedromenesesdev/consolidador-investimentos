@@ -1,46 +1,22 @@
 import {
   consolidarMes,
   consolidarAno,
-  simularImpactoTaxaAdmin,
   DEFAULT_CLASSES,
-  DEFAULT_TIPOS_ATIVO,
-  VALID_TRIBUTACOES
+  DEFAULT_TIPOS_ATIVO
 } from './domain/calculator.js';
-import { createPortfolioStore } from './domain/storage.js';
-import { parseTabularPortfolio } from './domain/importer.js';
-import { parseUploadedFile } from './domain/file-parsers.js';
-import { readPdfDocument } from './pdf-reader.js';
-import { parseBankPdfReport } from './domain/bank-pdf-parsers.js';
-import {
-  extractEntriesFromRows,
-  summarizeConsolidatedBatch
-} from './domain/bank-profiles.js';
+import { createPortfolioStore, fetchBcbYearBenchmarks } from './domain/storage.js';
 import {
   formatBRL,
   formatPercentPair,
   formatSignedPp,
   formatSignedBps,
   formatPctCdi,
-  renderTaxPieSvg,
+  DASHBOARD_PALETTE,
+  renderDashboardDonutSvg,
+  renderTaxSegmentedBarSvg,
+  renderAnnualCurveSvg,
   renderExecutiveReportHtml
 } from './domain/report.js';
-
-async function inflateWithBrowserStream(bytes, format) {
-  if (typeof DecompressionStream === 'undefined') {
-    throw new Error('Seu navegador não suporta descompressão nativa (DecompressionStream).');
-  }
-  const ds = new DecompressionStream(format);
-  const writer = ds.writable.getWriter();
-  writer.write(bytes);
-  writer.close();
-  const buf = await new Response(ds.readable).arrayBuffer();
-  return new Uint8Array(buf);
-}
-
-const BROWSER_DECOMPRESSORS = {
-  inflateRaw: (bytes) => inflateWithBrowserStream(bytes, 'deflate-raw'),
-  inflateZlib: (bytes) => inflateWithBrowserStream(bytes, 'deflate')
-};
 
 export { formatBRL, formatPercentPair, formatSignedPp, formatSignedBps, formatPctCdi };
 
@@ -245,6 +221,52 @@ function getSignClass(value) {
   return '';
 }
 
+function getRateToneClass(retPct, cdiPct) {
+  if (retPct < 0) return 'is-negative';
+  if (cdiPct !== null && Number.isFinite(cdiPct)) {
+    return retPct >= cdiPct ? 'is-positive' : 'is-warning';
+  }
+  return retPct > 0 ? 'is-positive' : '';
+}
+
+function getClientInitials(name) {
+  const words = String(name ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return 'CP';
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[words.length - 1][0]).toUpperCase();
+}
+
+function buildColorMap(items, keyField) {
+  const sorted = [...(items || [])].sort((a, b) => (b.pesoCarteiraPct || 0) - (a.pesoCarteiraPct || 0));
+  const map = new Map();
+  sorted.forEach((item, idx) => {
+    map.set(String(item[keyField] || '').toLowerCase(), DASHBOARD_PALETTE[idx % DASHBOARD_PALETTE.length]);
+  });
+  return map;
+}
+
+function createIconSvg(paths) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', '14');
+  svg.setAttribute('height', '14');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.65');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of paths) {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', d);
+    svg.appendChild(p);
+  }
+  return svg;
+}
+
 function createTextCell(text, className = '') {
   const td = document.createElement('td');
   if (className) td.className = className;
@@ -264,16 +286,67 @@ function triggerDownload(filename, content, mimeType) {
   URL.revokeObjectURL(url);
 }
 
+function inferManualEntryHints(assetName) {
+  const plain = String(assetName ?? '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  if (!plain) return null;
+
+  if (/\bvgbl\b/.test(plain)) {
+    return {
+      tributacao: 'VGBL',
+      tipoAtivo: 'Previdência',
+      classeSugerida: 'Previdência',
+      label: 'Detectado: VGBL · Previdência'
+    };
+  }
+  if (/\bpgbl\b/.test(plain)) {
+    return {
+      tributacao: 'PGBL',
+      tipoAtivo: 'Previdência',
+      classeSugerida: 'Previdência',
+      label: 'Detectado: PGBL · Previdência'
+    };
+  }
+  if (/\b(lci|lca|cri|cra)\b/.test(plain) || plain.includes('debenture incentivada')) {
+    return {
+      tributacao: 'Isento',
+      tipoAtivo: 'Renda Fixa (Emissão Bancária, Crédito Privado, TPF)',
+      label: 'Detectado: Isento de IR'
+    };
+  }
+  if (/\b(cdb|tesouro|lft|ltn|ntn)\b/.test(plain)) {
+    return {
+      tipoAtivo: 'Renda Fixa (Emissão Bancária, Crédito Privado, TPF)',
+      label: 'Detectado: Renda Fixa'
+    };
+  }
+  if (/\bfii\b/.test(plain) || /\b11\b/.test(plain)) {
+    return {
+      tributacao: 'Isento',
+      tipoAtivo: 'Alternativos (FIIs, Estruturadas, COE, Cripto)',
+      label: 'Detectado: Isento (FII)'
+    };
+  }
+  return null;
+}
+
 export function initApp() {
   const store = createPortfolioStore(window.localStorage);
 
   let selectedYear = 2026;
   let selectedMonth = 1;
+  let activeView = 'resumo';
   let editingEntryId = null;
   let clientEditorMode = null;
   let sortByContribution = false;
-  let pendingImportedEntries = [];
-  let prevSimCustomized = false;
+  let allocViewMode = 'bank';
+  let searchQuery = '';
+  let taxManuallyOverridden = false;
+  let tipoManuallyOverridden = false;
 
   const executivePrintReport = document.getElementById('executive-print-report');
 
@@ -281,26 +354,55 @@ export function initApp() {
     store.loadSamplePortfolio(selectedYear, selectedMonth);
   }
 
+  const appSidebar = document.getElementById('app-sidebar');
+  const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+  const clientAvatar = document.getElementById('client-avatar');
+  const periodHeading = document.getElementById('period-heading');
+  const navItems = Array.from(document.querySelectorAll('.sidebar-nav .nav-item'));
+  const navAssetsBadge = document.getElementById('nav-assets-badge');
+  const tabViews = Array.from(document.querySelectorAll('.tab-view'));
+
   const clientSelect = document.getElementById('client-select');
   const newClientBtn = document.getElementById('new-client-btn');
   const renameClientBtn = document.getElementById('rename-client-btn');
   const deleteClientBtn = document.getElementById('delete-client-btn');
   const yearSelect = document.getElementById('year-select');
   const monthSelect = document.getElementById('month-select');
+  const prevMonthBtn = document.getElementById('prev-month-btn');
+  const nextMonthBtn = document.getElementById('next-month-btn');
   const loadSampleBtn = document.getElementById('load-sample-btn');
   const backupExportBtn = document.getElementById('backup-export-btn');
   const printReportBtn = document.getElementById('print-report-btn');
 
+  // Benchmarks Popover
+  const benchmarksPopoverWrap = document.querySelector('.benchmarks-popover-wrap');
+  const benchmarksPopoverBtn = document.getElementById('benchmarks-popover-btn');
+  const benchmarksTriggerLabel = document.getElementById('benchmarks-trigger-label');
+  const benchmarksPopover = document.getElementById('benchmarks-popover');
+  const benchmarksPopoverClose = document.getElementById('benchmarks-popover-close');
   const benchmarkCdiInput = document.getElementById('benchmark-cdi');
   const benchmarkIpcaInput = document.getElementById('benchmark-ipca');
   const grossupIrSelect = document.getElementById('grossup-ir-select');
-  const statusBanner = document.getElementById('status-banner');
+  const syncBcbBtn = document.getElementById('sync-bcb-btn');
 
+  const statusBanner = document.getElementById('status-banner');
   const clientEditorForm = document.getElementById('client-editor-form');
   const clientEditorLabel = document.getElementById('client-editor-label');
   const clientEditorInput = document.getElementById('client-editor-input');
   const clientEditorCancel = document.getElementById('client-editor-cancel');
 
+  // Empty Month Onboarding Guide
+  const emptyMonthGuide = document.getElementById('empty-month-guide');
+  const emptyGuideTitle = document.getElementById('empty-guide-title');
+  const emptyBenchSummary = document.getElementById('empty-bench-summary');
+  const emptySyncBcbBtn = document.getElementById('empty-sync-bcb-btn');
+  const emptyEditBenchBtn = document.getElementById('empty-edit-bench-btn');
+  const emptyAddBtn = document.getElementById('empty-add-btn');
+  const emptyCloneBtn = document.getElementById('empty-clone-btn');
+  const emptyCloneLabel = document.getElementById('empty-clone-label');
+  const emptyDemoBtn = document.getElementById('empty-demo-btn');
+
+  // Resumo KPIs & Charts
   const kpiPatrimonio = document.getElementById('kpi-patrimonio');
   const kpiContagemPatrimonio = document.getElementById('kpi-contagem-patrimonio');
   const kpiMonthXrayToggle = document.getElementById('kpi-month-xray-toggle');
@@ -309,52 +411,62 @@ export function initApp() {
   const kpiContagem = document.getElementById('kpi-contagem');
   const kpiPctCdi = document.getElementById('kpi-pct-cdi');
   const kpiAlphaCdi = document.getElementById('kpi-alpha-cdi');
+  const kpiCdiIcon = document.getElementById('kpi-cdi-icon');
   const kpiRetornoReal = document.getElementById('kpi-retorno-real');
+  const kpiRealBadge = document.getElementById('kpi-real-badge');
+  const kpiRealIcon = document.getElementById('kpi-real-icon');
   const kpiBenchRef = document.getElementById('kpi-bench-ref');
-  const taxIsentoPct = document.getElementById('tax-isento-pct');
-  const taxIsentoDetail = document.getElementById('tax-isento-detail');
-  const taxTributavelPct = document.getElementById('tax-tributavel-pct');
-  const taxTributavelDetail = document.getElementById('tax-tributavel-detail');
-  const taxPieWrap = document.getElementById('tax-pie-wrap');
-
   const xrayMonthPanel = document.getElementById('xray-month-panel');
   const xrayMonthClose = document.getElementById('xray-month-close');
   const xrayMonthBody = document.getElementById('xray-month-body');
 
+  const tabAlocBanco = document.getElementById('tab-aloc-banco');
+  const tabAlocClasse = document.getElementById('tab-aloc-classe');
+  const allocDonutWrap = document.getElementById('alloc-donut-wrap');
+  const allocLegend = document.getElementById('alloc-legend');
+  const barsCdiSubtitle = document.getElementById('bars-cdi-subtitle');
+  const barsCdiBadge = document.getElementById('bars-cdi-badge');
+  const instBarsWrap = document.getElementById('inst-bars-wrap');
+
+  const taxPieWrap = document.getElementById('tax-pie-wrap');
+  const taxIsentoPct = document.getElementById('tax-isento-pct');
+  const taxIsentoDetail = document.getElementById('tax-isento-detail');
+  const taxTributavelPct = document.getElementById('tax-tributavel-pct');
+  const taxTributavelDetail = document.getElementById('tax-tributavel-detail');
+  const taxGrossupSubtitle = document.getElementById('tax-grossup-subtitle');
+  const taxGrossupGain = document.getElementById('tax-grossup-gain');
+  const gotoLancamentosBtn = document.getElementById('goto-lancamentos-btn');
+
+  // Lançamentos / Tabela
   const monthTitle = document.getElementById('month-title');
   const monthCount = document.getElementById('month-count');
+  const searchAtivosInput = document.getElementById('search-ativos');
   const clonePrevBtn = document.getElementById('clone-prev-btn');
   const cloneConfirmBar = document.getElementById('clone-confirm-bar');
   const cloneConfirmYes = document.getElementById('clone-confirm-yes');
   const cloneConfirmNo = document.getElementById('clone-confirm-no');
-  const toggleImporterBtn = document.getElementById('toggle-importer-btn');
   const sortContribBtn = document.getElementById('sort-contrib-btn');
 
-  const importerPanel = document.getElementById('importer-panel');
-  const importTabMulti = document.getElementById('import-tab-multi');
-  const importTabPaste = document.getElementById('import-tab-paste');
-  const importMultiView = document.getElementById('import-multi-view');
-  const importPasteView = document.getElementById('import-paste-view');
-  const importBankCount = document.getElementById('import-bank-count');
-  const importBankDec = document.getElementById('import-bank-dec');
-  const importBankInc = document.getElementById('import-bank-inc');
-  const importBulkPdfInput = document.getElementById('import-bulk-pdf-input');
-  const importClearSlotsBtn = document.getElementById('import-clear-slots-btn');
-  const importSlotsGrid = document.getElementById('import-slots-grid');
-  const multiImportReview = document.getElementById('multi-import-review');
-  const multiImportTotalSummary = document.getElementById('multi-import-total-summary');
-  const multiImportBankBreakdown = document.getElementById('multi-import-bank-breakdown');
-  const multiImportInferredNote = document.getElementById('multi-import-inferred-note');
-  const multiImportMetaBar = document.getElementById('multi-import-meta-bar');
-  const multiImportReviewTbody = document.getElementById('multi-import-review-tbody');
-  const multiImportMode = document.getElementById('multi-import-mode');
-  const multiImportConfirmBtn = document.getElementById('multi-import-confirm-btn');
-  const csvFileInput = document.getElementById('csv-file-input');
-  const importerTextarea = document.getElementById('importer-textarea');
-  const importerPreviewBtn = document.getElementById('importer-preview-btn');
-  const importerConfirmBtn = document.getElementById('importer-confirm-btn');
-  const importerCloseBtn = document.getElementById('importer-close-btn');
-  const importerPreviewBox = document.getElementById('importer-preview-box');
+  // Slide-Over Entry Drawer
+  const entryDrawerBackdrop = document.getElementById('entry-drawer-backdrop');
+  const entryDrawer = document.getElementById('entry-drawer');
+  const entryDrawerTitle = document.getElementById('entry-drawer-title');
+  const entryDrawerPeriod = document.getElementById('entry-drawer-period');
+  const entryDrawerClose = document.getElementById('entry-drawer-close');
+  const entryKeepAdding = document.getElementById('entry-keep-adding');
+  const openEntryDrawerBtn = document.getElementById('open-entry-drawer-btn');
+  const bankChips = Array.from(document.querySelectorAll('.bank-chip'));
+  const taxSegBtns = Array.from(document.querySelectorAll('.tax-seg-btn'));
+  const previewPeso = document.getElementById('preview-peso');
+  const previewCdi = document.getElementById('preview-cdi');
+  const previewExtraLabel = document.getElementById('preview-extra-label');
+  const previewExtra = document.getElementById('preview-extra');
+
+  const entryDetailsToggle = document.getElementById('entry-details-toggle');
+  const entryDetailsToggleLabel = document.getElementById('entry-details-toggle-label');
+  const entryDetailsSummary = document.getElementById('entry-details-summary');
+  const entryOptionalDetails = document.getElementById('entry-optional-details');
+  const entryAutodetectBadge = document.getElementById('entry-autodetect-badge');
 
   const entryForm = document.getElementById('entry-form');
   const entryInstituicao = document.getElementById('entry-instituicao');
@@ -364,6 +476,9 @@ export function initApp() {
   const classesDatalist = document.getElementById('classes-datalist');
   const entryTipoAtivo = document.getElementById('entry-tipo-ativo');
   const tiposAtivoDatalist = document.getElementById('tipos-ativo-datalist');
+  const entryRfExtraFields = document.getElementById('entry-rf-extra-fields');
+  const entryRfVencimento = document.getElementById('entry-rf-vencimento');
+  const entryRfTaxaAdmin = document.getElementById('entry-rf-taxa-admin');
   const entryValor = document.getElementById('entry-valor');
   const entryRetorno = document.getElementById('entry-retorno');
   const entryTributacao = document.getElementById('entry-tributacao');
@@ -381,14 +496,6 @@ export function initApp() {
   const classesTbody = document.getElementById('classes-tbody');
   const classesTfoot = document.getElementById('classes-tfoot');
 
-  const previdenciaPanel = document.getElementById('previdencia-panel');
-  const previdenciaMeta = document.getElementById('previdencia-meta');
-  const simPrevValor = document.getElementById('sim-prev-valor');
-  const simPrevRetorno = document.getElementById('sim-prev-retorno');
-  const simPrevTaxaAtual = document.getElementById('sim-prev-taxa-atual');
-  const simPrevTaxaNova = document.getElementById('sim-prev-taxa-nova');
-  const prevSimTbody = document.getElementById('prev-sim-tbody');
-
   const annualTitle = document.getElementById('annual-title');
   const annualMonthsCount = document.getElementById('annual-months-count');
   const kpiAnnualXrayToggle = document.getElementById('kpi-annual-xray-toggle');
@@ -399,10 +506,117 @@ export function initApp() {
   const xrayAnnualPanel = document.getElementById('xray-annual-panel');
   const xrayAnnualClose = document.getElementById('xray-annual-close');
   const xrayAnnualBody = document.getElementById('xray-annual-body');
+  const annualCurveLegend = document.getElementById('annual-curve-legend');
+  const annualCurveSvgWrap = document.getElementById('annual-curve-svg-wrap');
   const annualTbody = document.getElementById('annual-tbody');
 
   let lastMonthSummary = null;
   let lastAnnualSummary = null;
+  const bcbYearCache = new Map();
+  const bcbInFlight = new Map();
+  const bcbSyncedMonths = new Set();
+
+  function updateBcbButtonState({ loading = false } = {}) {
+    if (!syncBcbBtn) return;
+    const key = `${selectedYear}-${selectedMonth}`;
+    syncBcbBtn.disabled = loading;
+    syncBcbBtn.classList.toggle('is-loading', loading);
+    syncBcbBtn.classList.toggle('is-synced', !loading && bcbSyncedMonths.has(key));
+  }
+
+  async function syncBcbBenchmarksForPeriod(year, month, { force = false, silent = false } = {}) {
+    if (typeof fetch !== 'function') return;
+
+    const targetYear = Number(year);
+    const targetMonth = Number(month);
+    if (!force && bcbYearCache.has(targetYear)) {
+      const cached = bcbYearCache.get(targetYear);
+      applyBcbYearData(cached, targetYear, targetMonth, { force: false, silent });
+      updateBcbButtonState();
+      return;
+    }
+
+    updateBcbButtonState({ loading: true });
+
+    try {
+      let promise = !force ? bcbInFlight.get(targetYear) : null;
+      if (!promise) {
+        promise = fetchBcbYearBenchmarks(targetYear, fetch.bind(globalThis));
+        bcbInFlight.set(targetYear, promise);
+      }
+
+      const data = await promise;
+      if (bcbInFlight.get(targetYear) === promise) {
+        bcbInFlight.delete(targetYear);
+      }
+      if (data.ok) {
+        bcbYearCache.set(targetYear, data);
+      }
+
+      applyBcbYearData(data, targetYear, targetMonth, { force, silent });
+    } catch (err) {
+      bcbInFlight.delete(targetYear);
+      if (!silent) {
+        showStatus(`Não foi possível consultar a API do Banco Central agora (${err.message || 'sem conexão'}). Valores locais mantidos.`);
+      }
+    } finally {
+      updateBcbButtonState({ loading: false });
+    }
+  }
+
+  function applyBcbYearData(data, targetYear, targetMonth, { force = false, silent = false } = {}) {
+    let anyUpdated = false;
+
+    for (let m = 1; m <= 12; m += 1) {
+      const cdiVal = data.cdiByMonth[m];
+      const ipcaVal = data.ipcaByMonth[m];
+      const hasCdi = Number.isFinite(cdiVal);
+      const hasIpca = Number.isFinite(ipcaVal);
+      if (!hasCdi && !hasIpca) continue;
+
+      const isTargetMonth = m === targetMonth;
+      const shouldWrite = (force && isTargetMonth) || !store.hasStoredBenchmark(targetYear, m);
+      if (!shouldWrite) continue;
+
+      const current = store.getBenchmark(targetYear, m);
+      const nextCdi = hasCdi ? cdiVal : current.cdiPct;
+      const nextIpca = hasIpca ? ipcaVal : current.ipcaPct;
+      store.setBenchmark(targetYear, m, { cdiPct: nextCdi, ipcaPct: nextIpca });
+      bcbSyncedMonths.add(`${targetYear}-${m}`);
+      anyUpdated = true;
+    }
+
+    if (anyUpdated) {
+      render();
+    }
+
+    if (!silent) {
+      const mLabel = `${MONTH_SHORT_NAMES[targetMonth - 1]}/${targetYear}`;
+      const cdiTarget = data.cdiByMonth[targetMonth];
+      const ipcaTarget = data.ipcaByMonth[targetMonth];
+      const hasCdiTarget = Number.isFinite(cdiTarget);
+      const hasIpcaTarget = Number.isFinite(ipcaTarget);
+
+      if (hasCdiTarget && hasIpcaTarget) {
+        showStatus(
+          `Índices oficiais do Banco Central (${mLabel}): CDI ${formatPercentPair(cdiTarget).short} · IPCA ${formatPercentPair(ipcaTarget).short}.`
+        );
+      } else if (hasCdiTarget && !hasIpcaTarget) {
+        const currentIpca = store.getBenchmark(targetYear, targetMonth).ipcaPct;
+        showStatus(
+          `CDI oficial do BCB (${mLabel}): ${formatPercentPair(cdiTarget).short}. IPCA de ${mLabel} ainda não divulgado (mantido ${formatPercentPair(currentIpca).short}).`
+        );
+      } else if (!hasCdiTarget && hasIpcaTarget) {
+        showStatus(
+          `IPCA oficial do BCB (${mLabel}): ${formatPercentPair(ipcaTarget).short}. CDI de ${mLabel} não retornado pelo BCB.`
+        );
+      } else if (!data.ok) {
+        showStatus(`API do Banco Central indisponível para ${mLabel}. Valores locais mantidos.`);
+      } else {
+        showStatus(`O Banco Central ainda não publicou CDI nem IPCA para ${mLabel}.`);
+      }
+    }
+  }
 
   function showStatus(message) {
     if (!message) {
@@ -424,15 +638,253 @@ export function initApp() {
     formError.classList.remove('is-hidden');
   }
 
-  function resetEntryForm() {
+  // View Tab Navigation
+  function setActiveView(viewId) {
+    activeView = viewId;
+    for (const item of navItems) {
+      const isActive = item.dataset.view === viewId;
+      item.classList.toggle('is-active', isActive);
+      item.setAttribute('aria-selected', String(isActive));
+    }
+    updateViewVisibility();
+  }
+
+  function updateViewVisibility() {
+    const isEmptyMonth = !lastMonthSummary || lastMonthSummary.itens.length === 0;
+    const showGuide = isEmptyMonth && (activeView === 'resumo' || activeView === 'lancamentos');
+
+    if (emptyMonthGuide) {
+      emptyMonthGuide.classList.toggle('is-hidden', !showGuide);
+    }
+
+    for (const viewEl of tabViews) {
+      const viewName = viewEl.dataset.tabView;
+      const shouldShow = viewName === activeView && !showGuide;
+      viewEl.classList.toggle('is-hidden', !shouldShow);
+    }
+  }
+
+  // Benchmarks Popover
+  function setBenchmarksPopoverOpen(open, { focusCdi = false } = {}) {
+    if (!benchmarksPopover || !benchmarksPopoverBtn) return;
+    benchmarksPopover.classList.toggle('is-hidden', !open);
+    benchmarksPopoverBtn.setAttribute('aria-expanded', String(open));
+    if (open && focusCdi && benchmarkCdiInput) {
+      benchmarkCdiInput.focus();
+      benchmarkCdiInput.select();
+    }
+  }
+
+  function syncBankChipSelection() {
+    const val = String(entryInstituicao.value || '').trim().toLowerCase();
+    for (const chip of bankChips) {
+      const chipVal = String(chip.dataset.bankChip || '').toLowerCase();
+      const matched = val === chipVal || (chipVal === 'btg' && val.startsWith('btg')) || (chipVal === 'itaú' && (val.startsWith('itaú') || val.startsWith('itau')));
+      chip.classList.toggle('is-active', matched);
+    }
+  }
+
+  function syncTaxSegSelection() {
+    const currentTax = entryTributacao.value || 'Tributado';
+    for (const btn of taxSegBtns) {
+      btn.classList.toggle('is-active', btn.dataset.taxVal === currentTax);
+    }
+    updateDetailsSummary();
+  }
+
+  function setDetailsExpanded(expanded) {
+    if (!entryOptionalDetails || !entryDetailsToggle) return;
+    entryOptionalDetails.classList.toggle('is-hidden', !expanded);
+    entryDetailsToggle.setAttribute('aria-expanded', String(expanded));
+    if (entryDetailsToggleLabel) {
+      entryDetailsToggleLabel.textContent = expanded
+        ? '− Ocultar detalhes opcionais'
+        : '+ Mais detalhes (Tributação, Tipo, Vencimento)';
+    }
+  }
+
+  function updateDetailsSummary() {
+    if (!entryDetailsSummary) return;
+    const parts = [entryTributacao.value || 'Tributado'];
+    const tipo = String(entryTipoAtivo.value || '').trim();
+    if (tipo) {
+      parts.push(tipo.split('(')[0].trim());
+    }
+    if (entryRfVencimento && entryRfVencimento.value) {
+      parts.push(`Venc. ${formatIsoDateBR(entryRfVencimento.value)}`);
+    }
+    entryDetailsSummary.textContent = parts.join(' · ');
+  }
+
+  function updateEntryLivePreview() {
+    if (!previewPeso || !previewCdi || !previewExtra || !previewExtraLabel) return;
+    const valor = parseLocaleNumber(entryValor.value);
+    const retorno = parseLocaleNumber(entryRetorno.value);
+    const bench = store.getBenchmark(selectedYear, selectedMonth);
+    const config = store.getConfig();
+    const isIsento = entryTributacao.value === 'Isento';
+
+    let basePatrimonio = lastMonthSummary ? lastMonthSummary.patrimonioTotal : 0;
+    if (editingEntryId && lastMonthSummary) {
+      const existing = lastMonthSummary.itens.find((i) => i.id === editingEntryId);
+      if (existing) basePatrimonio = Math.max(0, basePatrimonio - existing.valor);
+    }
+
+    const hasVal = Number.isFinite(valor) && valor > 0;
+    const hasRet = Number.isFinite(retorno);
+    const novoTotal = basePatrimonio + (hasVal ? valor : 0);
+    const pesoPct = hasVal && novoTotal > 0 ? (valor / novoTotal) * 100 : null;
+
+    previewPeso.textContent = pesoPct !== null ? formatPercentPair(pesoPct).short : '—';
+
+    if (hasRet && bench && Number.isFinite(bench.cdiPct) && bench.cdiPct > 0) {
+      const pctCdi = (retorno / bench.cdiPct) * 100;
+      previewCdi.textContent = formatPctCdi(pctCdi);
+      previewCdi.className = pctCdi < 0 ? 'is-negative' : pctCdi >= 100 ? 'is-positive' : 'is-warning';
+    } else {
+      previewCdi.textContent = '—';
+      previewCdi.className = '';
+    }
+
+    if (isIsento) {
+      previewExtraLabel.textContent = 'Eq. Trib.';
+      const aliq = Number(config?.aliquotaIrPct) || 15;
+      if (hasRet && aliq > 0 && aliq < 100) {
+        const eq = retorno / (1 - aliq / 100);
+        previewExtra.textContent = formatPercentPair(eq).short;
+        previewExtra.className = eq >= 0 ? 'is-positive' : 'is-negative';
+      } else {
+        previewExtra.textContent = '—';
+        previewExtra.className = '';
+      }
+    } else {
+      previewExtraLabel.textContent = 'Contrib.';
+      if (hasRet && pesoPct !== null) {
+        const contrib = (pesoPct / 100) * retorno;
+        previewExtra.textContent = formatSignedPp(contrib);
+        previewExtra.className = getSignClass(contrib);
+      } else {
+        previewExtra.textContent = '—';
+        previewExtra.className = '';
+      }
+    }
+  }
+
+  function isRendaFixaSelection() {
+    const tipo = String(entryTipoAtivo.value || '').trim().toLowerCase();
+    return tipo.includes('renda fixa');
+  }
+
+  function syncRendaFixaFields() {
+    if (!entryRfExtraFields) return;
+    entryRfExtraFields.classList.toggle('is-hidden', !isRendaFixaSelection());
+    updateDetailsSummary();
+  }
+
+  function formatIsoDateBR(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso ?? '').trim());
+    if (!m) return String(iso ?? '').trim();
+    return `${m[3]}/${m[2]}/${m[1]}`;
+  }
+
+  function applyAssetNameAutoDetection() {
+    if (editingEntryId) return;
+    const hints = inferManualEntryHints(entryFundo.value);
+    if (!hints) {
+      if (entryAutodetectBadge) {
+        entryAutodetectBadge.textContent = '';
+        entryAutodetectBadge.classList.add('is-hidden');
+      }
+      return;
+    }
+
+    if (hints.tributacao && !taxManuallyOverridden) {
+      entryTributacao.value = hints.tributacao;
+      syncTaxSegSelection();
+    }
+    if (hints.tipoAtivo && !tipoManuallyOverridden) {
+      entryTipoAtivo.value = hints.tipoAtivo;
+      syncRendaFixaFields();
+    }
+    if (hints.classeSugerida && !entryClasse.value.trim()) {
+      entryClasse.value = hints.classeSugerida;
+    }
+    if (entryAutodetectBadge) {
+      entryAutodetectBadge.textContent = hints.label;
+      entryAutodetectBadge.classList.remove('is-hidden');
+    }
+    updateEntryLivePreview();
+    updateDetailsSummary();
+  }
+
+  function openEntryDrawer(mode = 'create') {
+    if (!entryDrawer) return;
+    if (entryDrawerBackdrop) entryDrawerBackdrop.classList.remove('is-hidden');
+    entryDrawer.classList.remove('is-hidden');
+    document.body.classList.add('drawer-open');
+
+    if (entryDrawerTitle) {
+      entryDrawerTitle.textContent = mode === 'edit' ? 'Editar Ativo' : 'Novo Ativo';
+    }
+    if (entryDrawerPeriod) {
+      entryDrawerPeriod.textContent = `${MONTH_FULL_NAMES[selectedMonth - 1]} ${selectedYear}`;
+    }
+    entrySubmitBtn.textContent = mode === 'edit' ? 'Salvar Alterações' : 'Salvar Ativo';
+    entryCancelBtn.textContent = mode === 'edit' ? 'Cancelar' : 'Limpar';
+
+    const hasExtraDetails =
+      mode === 'edit' &&
+      (entryTributacao.value !== 'Tributado' ||
+        Boolean(entryTipoAtivo.value.trim()) ||
+        Boolean(entryRfVencimento?.value) ||
+        Boolean(entryRfTaxaAdmin?.value));
+
+    setDetailsExpanded(hasExtraDetails);
+    syncBankChipSelection();
+    syncTaxSegSelection();
+    syncRendaFixaFields();
+    updateEntryLivePreview();
+
+    if (mode === 'edit') {
+      entryFundo.focus();
+    } else {
+      entryInstituicao.focus();
+    }
+  }
+
+  function closeEntryDrawer() {
+    if (!entryDrawer) return;
+    entryDrawer.classList.add('is-hidden');
+    if (entryDrawerBackdrop) entryDrawerBackdrop.classList.add('is-hidden');
+    document.body.classList.remove('drawer-open');
+  }
+
+  function resetEntryForm({ focusAfter = false } = {}) {
     editingEntryId = null;
+    taxManuallyOverridden = false;
+    tipoManuallyOverridden = false;
     entryForm.reset();
     entryClasse.value = '';
     entryTipoAtivo.value = '';
+    if (entryRfVencimento) entryRfVencimento.value = '';
+    if (entryRfTaxaAdmin) entryRfTaxaAdmin.value = '';
     entryTributacao.value = 'Tributado';
-    entrySubmitBtn.textContent = 'Adicionar';
-    entryCancelBtn.classList.add('is-hidden');
+    if (entryAutodetectBadge) {
+      entryAutodetectBadge.textContent = '';
+      entryAutodetectBadge.classList.add('is-hidden');
+    }
+    if (entryDrawerTitle) entryDrawerTitle.textContent = 'Novo Ativo';
+    entrySubmitBtn.textContent = 'Salvar Ativo';
+    entryCancelBtn.textContent = 'Limpar';
     showFormError('');
+    setDetailsExpanded(false);
+    syncBankChipSelection();
+    syncTaxSegSelection();
+    syncRendaFixaFields();
+    updateEntryLivePreview();
+    if (focusAfter) {
+      entryInstituicao.focus();
+    }
   }
 
   function openClientEditor(mode) {
@@ -481,6 +933,19 @@ export function initApp() {
     }
 
     monthSelect.value = String(selectedMonth);
+    if (clientAvatar) {
+      clientAvatar.textContent = getClientInitials(activeClient.name);
+    }
+    const periodLabel = `${MONTH_FULL_NAMES[selectedMonth - 1]} ${selectedYear}`;
+    if (periodHeading) {
+      periodHeading.textContent = periodLabel;
+    }
+    if (entryDrawerPeriod) {
+      entryDrawerPeriod.textContent = periodLabel;
+    }
+    if (emptyGuideTitle) {
+      emptyGuideTitle.textContent = `Comece sua carteira em ${periodLabel}`;
+    }
   }
 
   function renderParamsBar() {
@@ -498,6 +963,11 @@ export function initApp() {
       maxDecimals: 4
     });
     grossupIrSelect.value = String(config.aliquotaIrPct);
+
+    const benchStr = `CDI ${formatPercentPair(bench.cdiPct).short} · IPCA ${formatPercentPair(bench.ipcaPct).short}`;
+    if (benchmarksTriggerLabel) benchmarksTriggerLabel.textContent = benchStr;
+    if (emptyBenchSummary) emptyBenchSummary.textContent = benchStr;
+    updateBcbButtonState();
   }
 
   function renderInstitutionSuggestions(activeClientId) {
@@ -572,63 +1042,252 @@ export function initApp() {
     xrayMonthBody.appendChild(total);
   }
 
-  function renderPrevidenciaSimulator(resumo) {
-    const prevItens = resumo.itens.filter(
-      (item) =>
-        item.classe.toLowerCase() === 'previdência' ||
-        (item.tipoAtivo && item.tipoAtivo.toLowerCase() === 'previdência') ||
-        item.tributacao === 'PGBL' ||
-        item.tributacao === 'VGBL'
-    );
-    if (prevItens.length === 0) {
-      previdenciaPanel.classList.add('is-hidden');
-      prevSimCustomized = false;
+  function renderAllocationCard(resumo, bankColorMap, classColorMap) {
+    if (!allocDonutWrap || !allocLegend) return;
+    const isBank = allocViewMode === 'bank';
+    if (tabAlocBanco && tabAlocClasse) {
+      tabAlocBanco.classList.toggle('is-active', isBank);
+      tabAlocBanco.setAttribute('aria-selected', String(isBank));
+      tabAlocClasse.classList.toggle('is-active', !isBank);
+      tabAlocClasse.setAttribute('aria-selected', String(!isBank));
+    }
+
+    const source = isBank ? resumo.instituicoes : resumo.classes;
+    const keyField = isBank ? 'instituicao' : 'classe';
+    const colorMap = isBank ? bankColorMap : classColorMap;
+
+    const sorted = [...(source || [])]
+      .sort((a, b) => (b.pesoCarteiraPct || 0) - (a.pesoCarteiraPct || 0))
+      .map((item, idx) => ({
+        label: item[keyField],
+        pesoCarteiraPct: item.pesoCarteiraPct,
+        patrimonioTotal: item.patrimonioTotal,
+        color: colorMap.get(String(item[keyField] || '').toLowerCase()) || DASHBOARD_PALETTE[idx % DASHBOARD_PALETTE.length]
+      }));
+
+    allocDonutWrap.innerHTML = renderDashboardDonutSvg(sorted, resumo.patrimonioTotal);
+    allocLegend.innerHTML = '';
+
+    if (sorted.length === 0) {
+      const li = document.createElement('li');
+      li.className = 'label-muted';
+      li.textContent = 'Sem dados no mês.';
+      allocLegend.appendChild(li);
       return;
     }
 
-    previdenciaPanel.classList.remove('is-hidden');
-    const totalPrev = prevItens.reduce((acc, item) => acc + item.valor, 0);
-    const itensComTaxa = prevItens.filter((i) => i.taxaAdminPct !== null);
-    const taxaMediaPonderada =
-      itensComTaxa.length > 0 && totalPrev > 0
-        ? itensComTaxa.reduce((acc, i) => acc + (i.valor / totalPrev) * i.taxaAdminPct, 0)
-        : 1.5;
-
-    previdenciaMeta.textContent = `${prevItens.length} plano(s) · Patrimônio ${formatBRL(totalPrev)} · Taxa média atual ${formatPercentPair(taxaMediaPonderada).short} a.a.`;
-
-    if (!prevSimCustomized) {
-      simPrevValor.value = formatNumberForInput(totalPrev, { minDecimals: 2, maxDecimals: 2 });
-      simPrevTaxaAtual.value = formatNumberForInput(taxaMediaPonderada, { minDecimals: 2, maxDecimals: 2 });
+    const visibleItems = sorted.slice(0, 6);
+    if (sorted.length > 6) {
+      const restPct = sorted.slice(6).reduce((acc, i) => acc + (i.pesoCarteiraPct || 0), 0);
+      visibleItems.push({
+        label: `Outros (${sorted.length - 6})`,
+        pesoCarteiraPct: restPct,
+        color: '#6E6D66'
+      });
     }
 
-    updatePrevidenciaSimulationTable();
+    for (const item of visibleItems) {
+      const li = document.createElement('li');
+      li.className = 'alloc-legend-item';
+
+      const left = document.createElement('div');
+      left.className = 'alloc-legend-left';
+      const dot = document.createElement('span');
+      dot.className = 'color-dot';
+      dot.style.backgroundColor = item.color;
+      const name = document.createElement('span');
+      name.className = 'alloc-legend-name';
+      name.textContent = item.label;
+      left.appendChild(dot);
+      left.appendChild(name);
+
+      const pctSpan = document.createElement('span');
+      pctSpan.className = 'alloc-legend-pct';
+      pctSpan.textContent = formatPercentPair(item.pesoCarteiraPct).short;
+
+      li.appendChild(left);
+      li.appendChild(pctSpan);
+      allocLegend.appendChild(li);
+    }
   }
 
-  function updatePrevidenciaSimulationTable() {
-    const valorBase = parseLocaleNumber(simPrevValor.value);
-    const retornoBrutoAnualPct = parseLocaleNumber(simPrevRetorno.value);
-    const taxaAtualPct = parseLocaleNumber(simPrevTaxaAtual.value);
-    const taxaNovaPct = parseLocaleNumber(simPrevTaxaNova.value);
+  function renderBarsVsCdiCard(resumo, cdiPct) {
+    if (!instBarsWrap) return;
+    const hasCdi = cdiPct !== null && Number.isFinite(Number(cdiPct));
+    const cdiNum = hasCdi ? Number(cdiPct) : 0;
+    const cdiStr = hasCdi ? formatPercentPair(cdiNum).short : '—';
 
-    const sim = simularImpactoTaxaAdmin({
-      valorBase: Number.isFinite(valorBase) ? valorBase : 0,
-      retornoBrutoAnualPct: Number.isFinite(retornoBrutoAnualPct) ? retornoBrutoAnualPct : 10,
-      taxaAtualPct: Number.isFinite(taxaAtualPct) ? taxaAtualPct : 1.5,
-      taxaNovaPct: Number.isFinite(taxaNovaPct) ? taxaNovaPct : 0.5,
-      horizontes: [5, 10]
+    if (barsCdiBadge) barsCdiBadge.textContent = `CDI ${cdiStr}`;
+    if (barsCdiSubtitle) {
+      barsCdiSubtitle.textContent = hasCdi
+        ? `Rentabilidade mensal ponderada frente ao CDI (${cdiStr})`
+        : 'Rentabilidade mensal ponderada por instituição';
+    }
+
+    instBarsWrap.innerHTML = '';
+    const items = [...(resumo.instituicoes || [])].sort(
+      (a, b) => b.retornoConsolidadoPct - a.retornoConsolidadoPct
+    );
+
+    if (items.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'viz-empty';
+      empty.textContent = 'Adicione ativos para comparar bancos com o CDI.';
+      instBarsWrap.appendChild(empty);
+      return;
+    }
+
+    const vals = items.map((i) => Number(i.retornoConsolidadoPct) || 0);
+    const minVal = Math.min(0, ...vals);
+    const maxVal = Math.max(0.2, hasCdi ? cdiNum : 0, ...vals) * 1.15;
+    const domainMin = minVal < 0 ? minVal * 1.15 : 0;
+    const span = Math.max(0.01, maxVal - domainMin);
+    const toPct = (v) => ((v - domainMin) / span) * 100;
+    const zeroPct = toPct(0);
+
+    if (hasCdi) {
+      const cdiLeft = Math.max(2, Math.min(98, toPct(cdiNum)));
+      const overlay = document.createElement('div');
+      overlay.className = 'bars-cdi-overlay';
+      const line = document.createElement('div');
+      line.className = 'bars-cdi-line';
+      line.style.left = `${cdiLeft.toFixed(1)}%`;
+      const tag = document.createElement('span');
+      tag.className = 'bars-cdi-tag';
+      tag.textContent = cdiStr;
+      line.appendChild(tag);
+      overlay.appendChild(line);
+      instBarsWrap.appendChild(overlay);
+    }
+
+    for (const inst of items.slice(0, 6)) {
+      const ret = Number(inst.retornoConsolidadoPct) || 0;
+      const row = document.createElement('div');
+      row.className = 'bars-row';
+
+      const lbl = document.createElement('span');
+      lbl.className = 'bars-label';
+      lbl.textContent = inst.instituicao;
+      lbl.title = inst.instituicao;
+
+      const track = document.createElement('div');
+      track.className = 'bars-track';
+      const fill = document.createElement('div');
+      fill.className = 'bars-fill';
+
+      const valPct = toPct(ret);
+      const startPct = Math.min(zeroPct, valPct);
+      const widthPct = Math.max(2, Math.abs(valPct - zeroPct));
+      fill.style.left = `${startPct.toFixed(1)}%`;
+      fill.style.width = `${widthPct.toFixed(1)}%`;
+
+      let fillColor = '#E09B3D';
+      let toneClass = 'is-warning';
+      if (ret < 0) {
+        fillColor = '#DF665A';
+        toneClass = 'is-negative';
+      } else if (!hasCdi || ret >= cdiNum) {
+        fillColor = '#22A872';
+        toneClass = 'is-positive';
+      }
+      fill.style.backgroundColor = fillColor;
+      track.appendChild(fill);
+
+      const valSpan = document.createElement('span');
+      valSpan.className = `bars-val ${toneClass}`;
+      const rPair = formatPercentPair(ret).short;
+      valSpan.textContent = ret > 0 ? `+${rPair}` : rPair;
+
+      row.appendChild(lbl);
+      row.appendChild(track);
+      row.appendChild(valSpan);
+      instBarsWrap.appendChild(row);
+    }
+  }
+
+  function createInlineCellEditor({ item, field, displayValue, extraClass = '', maskOptions }) {
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.inputMode = 'decimal';
+    input.className = `inline-cell-input mono ${extraClass}`.trim();
+    input.value = displayValue;
+    input.dataset.entryId = item.id;
+    input.dataset.field = field;
+    input.dataset.originalValue = displayValue;
+    input.setAttribute(
+      'aria-label',
+      field === 'valor' ? `Valor de ${item.fundo}` : `Retorno de ${item.fundo}`
+    );
+
+    attachNumericMask(input, maskOptions);
+
+    const commit = (nextTargetInfo = null) => {
+      const parsed = parseLocaleNumber(input.value);
+      const currentVal = field === 'valor' ? item.valor : item.retornoPct;
+      const isInvalid =
+        !Number.isFinite(parsed) || (field === 'valor' && parsed < 0);
+
+      if (isInvalid) {
+        input.value = input.dataset.originalValue;
+        showStatus(
+          field === 'valor'
+            ? 'Informe um valor válido (maior ou igual a zero).'
+            : 'Informe um retorno percentual válido (ex.: 1,15 ou -0,40).'
+        );
+        return;
+      }
+
+      if (Math.abs(parsed - currentVal) < 1e-9) {
+        input.value = formatNumberForInput(currentVal, maskOptions);
+        return;
+      }
+
+      store.updateEntry(selectedYear, selectedMonth, item.id, { [field]: parsed });
+      render();
+
+      if (nextTargetInfo) {
+        const selector = `.inline-cell-input[data-entry-id="${nextTargetInfo.entryId}"][data-field="${nextTargetInfo.field}"]`;
+        const target = entriesTbody.querySelector(selector);
+        if (target) {
+          target.focus();
+          target.select();
+        }
+      }
+    };
+
+    input.addEventListener('focus', () => {
+      input.select();
     });
 
-    prevSimTbody.innerHTML = '';
-    for (const proj of sim.projecoes) {
-      const tr = document.createElement('tr');
-      tr.appendChild(createTextCell(`${proj.anos} anos`, 'mono'));
-      tr.appendChild(createTextCell(formatBRL(proj.saldoAtual), 'num'));
-      tr.appendChild(createTextCell(formatBRL(proj.saldoNovo), 'num'));
-      tr.appendChild(
-        createTextCell(formatBRL(proj.economia), `num ${getSignClass(proj.economia)}`.trim())
-      );
-      prevSimTbody.appendChild(tr);
-    }
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        const allInputs = Array.from(entriesTbody.querySelectorAll('.inline-cell-input'));
+        const idx = allInputs.indexOf(input);
+        const nextInput = idx >= 0 && idx + 1 < allInputs.length ? allInputs[idx + 1] : null;
+        const nextInfo = nextInput
+          ? { entryId: nextInput.dataset.entryId, field: nextInput.dataset.field }
+          : null;
+        commit(nextInfo);
+        if (!nextInfo) {
+          input.blur();
+        }
+      } else if (event.key === 'Escape') {
+        input.value = input.dataset.originalValue;
+        input.blur();
+      }
+    });
+
+    input.addEventListener('blur', (event) => {
+      const rel = event.relatedTarget;
+      const nextInfo =
+        rel && rel.classList?.contains('inline-cell-input') && rel.dataset?.entryId
+          ? { entryId: rel.dataset.entryId, field: rel.dataset.field }
+          : null;
+      commit(nextInfo);
+    });
+
+    return input;
   }
 
   function renderMonthSection(activeClientId) {
@@ -648,33 +1307,75 @@ export function initApp() {
     const numBancos = resumo.instituicoes.length;
     const numFundos = resumo.itens.length;
     const bancoLabel = numBancos === 1 ? '1 banco' : `${numBancos} bancos`;
+    const ativoLabel = numFundos === 1 ? '1 ativo' : `${numFundos} ativos`;
     const fundoLabel = numFundos === 1 ? '1 fundo' : `${numFundos} fundos`;
 
+    if (navAssetsBadge) {
+      navAssetsBadge.textContent = String(numFundos);
+      navAssetsBadge.classList.toggle('is-zero', numFundos === 0);
+    }
+
+    // Guided Empty State dynamic clone button
+    if (emptyCloneBtn && emptyCloneLabel) {
+      const prevFilled = store.findPreviousFilledMonth(selectedYear, selectedMonth);
+      if (prevFilled) {
+        emptyCloneBtn.classList.remove('is-hidden');
+        emptyCloneLabel.textContent = `Copiar ${prevFilled.count} ativo(s) de ${MONTH_SHORT_NAMES[prevFilled.month - 1]}/${prevFilled.year}`;
+      } else {
+        emptyCloneBtn.classList.add('is-hidden');
+      }
+    }
+
+    const bankColorMap = buildColorMap(resumo.instituicoes, 'instituicao');
+    const classColorMap = buildColorMap(resumo.classes, 'classe');
+
     kpiPatrimonio.textContent = formatBRL(resumo.patrimonioTotal);
-    kpiContagemPatrimonio.textContent = `${bancoLabel} · ${fundoLabel}`;
+    kpiContagemPatrimonio.textContent = `${bancoLabel} · ${ativoLabel}`;
 
     kpiRendimento2.textContent = pct.short;
-    kpiRendimento2.className = `kpi-value ${signClassTotal}`.trim();
+    kpiRendimento2.className = 'kpi-value mono';
     kpiRendimento4.textContent = `(${pct.exact})`;
     kpiContagem.textContent = `${bancoLabel} · ${fundoLabel}`;
 
-    kpiPctCdi.textContent =
-      resumo.itens.length > 0 && resumo.benchmarks.pctCdi !== null
-        ? `${formatPctCdi(resumo.benchmarks.pctCdi)} CDI`
-        : '—';
-    kpiPctCdi.className =
-      `kpi-value mono ${resumo.itens.length > 0 && resumo.benchmarks.pctCdi !== null ? getSignClass(resumo.benchmarks.pctCdi - 100) : ''}`.trim();
+    const hasPctCdi = resumo.itens.length > 0 && resumo.benchmarks.pctCdi !== null;
+    kpiPctCdi.textContent = hasPctCdi ? `${formatPctCdi(resumo.benchmarks.pctCdi)} CDI` : '—';
+    kpiPctCdi.className = 'kpi-value mono';
 
+    const alphaSign =
+      resumo.itens.length > 0 && resumo.benchmarks.alphaCdiPct !== null
+        ? getSignClass(resumo.benchmarks.alphaCdiPct)
+        : '';
     kpiAlphaCdi.textContent =
       resumo.itens.length > 0 && resumo.benchmarks.alphaCdiPct !== null
-        ? `Alpha: ${formatSignedPp(resumo.benchmarks.alphaCdiPct)} (${formatSignedBps(resumo.benchmarks.alphaCdiBps)})`
-        : 'Alpha: —';
+        ? `Diferença: ${formatSignedPp(resumo.benchmarks.alphaCdiPct)} (${formatSignedBps(resumo.benchmarks.alphaCdiBps)})`
+        : 'Diferença: —';
+    kpiAlphaCdi.className = `kpi-pill mono ${alphaSign}`.trim();
+    if (kpiCdiIcon) {
+      kpiCdiIcon.className.baseVal = `kpi-icon ${alphaSign || 'is-positive'}`.trim();
+    }
 
-    const realPair = formatPercentPair(resumo.itens.length > 0 ? resumo.benchmarks.retornoRealPct : 0);
-    kpiRetornoReal.textContent = resumo.itens.length > 0 ? realPair.short : '0,00%';
-    kpiRetornoReal.className =
-      `kpi-value mono ${resumo.itens.length > 0 ? getSignClass(resumo.benchmarks.retornoRealPct) : ''}`.trim();
-    kpiBenchRef.textContent = `CDI ${formatPercentPair(bench.cdiPct).short} · IPCA ${formatPercentPair(bench.ipcaPct).short}`;
+    const realVal = resumo.itens.length > 0 ? resumo.benchmarks.retornoRealPct : 0;
+    const realPair = formatPercentPair(realVal);
+    const realSign = resumo.itens.length > 0 ? getSignClass(realVal) : '';
+    kpiRetornoReal.textContent =
+      resumo.itens.length > 0 ? `${realVal > 0 ? '+' : ''}${realPair.short}` : '0,00%';
+    kpiRetornoReal.className = 'kpi-value mono';
+    if (kpiRealBadge) {
+      if (resumo.itens.length > 0) {
+        kpiRealBadge.classList.remove('is-hidden');
+        kpiRealBadge.textContent = realVal >= 0 ? 'Acima IPCA' : 'Abaixo IPCA';
+        kpiRealBadge.className = `kpi-pill ${realVal >= 0 ? 'is-positive' : 'is-negative'}`;
+      } else {
+        kpiRealBadge.classList.add('is-hidden');
+      }
+    }
+    if (kpiRealIcon) {
+      kpiRealIcon.className.baseVal = `kpi-icon ${realSign || 'is-positive'}`.trim();
+    }
+    kpiBenchRef.textContent = `Ref.: CDI ${formatPercentPair(bench.cdiPct).short} · IPCA ${formatPercentPair(bench.ipcaPct).short}`;
+
+    renderAllocationCard(resumo, bankColorMap, classColorMap);
+    renderBarsVsCdiCard(resumo, bench.cdiPct);
 
     const tax = resumo.tributacaoResumo || {
       patrimonioIsento: 0,
@@ -690,40 +1391,83 @@ export function initApp() {
     taxIsentoDetail.textContent = `${formatBRL(tax.patrimonioIsento)} · ${isentoAtivosLabel}`;
     taxTributavelPct.textContent = formatPercentPair(tax.tributavelPct).short;
     taxTributavelDetail.textContent = `${formatBRL(tax.patrimonioTributavel)} · ${tribAtivosLabel}`;
-    taxPieWrap.innerHTML = renderTaxPieSvg(tax, { theme: 'dark', size: 74 });
+    taxPieWrap.innerHTML = renderTaxSegmentedBarSvg(tax);
+
+    if (taxGrossupSubtitle) {
+      taxGrossupSubtitle.textContent = `Comparação equivalente a ${formatPercentPair(config.aliquotaIrPct).short} de IR`;
+    }
+    if (taxGrossupGain) {
+      let grossUpGainPp = 0;
+      for (const item of resumo.itens) {
+        if (item.grossUpPct !== null && Number.isFinite(item.grossUpPct)) {
+          grossUpGainPp += ((item.pesoCarteiraPct || 0) / 100) * (item.grossUpPct - item.retornoPct);
+        }
+      }
+      taxGrossupGain.textContent = `${formatSignedPp(grossUpGainPp)}/mês`;
+      taxGrossupGain.className = `mono ${grossUpGainPp >= 0 ? 'is-positive' : 'is-negative'}`;
+    }
 
     renderMonthXray(resumo);
 
-    monthTitle.textContent = `Lançamentos — ${MONTH_FULL_NAMES[selectedMonth - 1]} ${selectedYear}`;
-    monthCount.textContent = fundoLabel;
-
+    monthTitle.textContent = `Meus Ativos — ${MONTH_FULL_NAMES[selectedMonth - 1]} ${selectedYear}`;
+    monthCount.textContent = ativoLabel;
     sortContribBtn.classList.toggle('btn-active', sortByContribution);
 
     entriesTbody.innerHTML = '';
     entriesTfoot.innerHTML = '';
 
-    const displayItems = sortByContribution
+    const orderedItems = sortByContribution
       ? [...resumo.itens].sort((a, b) => b.contribuicaoPct - a.contribuicaoPct)
       : resumo.itens;
+
+    const queryClean = searchQuery.trim().toLowerCase();
+    const displayItems = queryClean
+      ? orderedItems.filter((item) =>
+          `${item.instituicao} ${item.fundo} ${item.classe} ${item.tipoAtivo || ''} ${item.tributacao}`
+            .toLowerCase()
+            .includes(queryClean)
+        )
+      : orderedItems;
+
+    const maxPeso = Math.max(
+      1,
+      ...resumo.itens.map((i) => Number(i.pesoCarteiraPct) || 0)
+    );
 
     if (displayItems.length === 0) {
       const tr = document.createElement('tr');
       const td = document.createElement('td');
       td.colSpan = 8;
       td.className = 'empty-row';
-      td.textContent = 'Nenhum fundo lançado neste mês. Adicione um ativo acima, clone o mês anterior, importe CSV/Excel ou carregue a demo.';
+      td.textContent = queryClean
+        ? `Nenhum ativo encontrado para "${searchQuery.trim()}".`
+        : 'Nenhum ativo lançado neste mês.';
       tr.appendChild(td);
       entriesTbody.appendChild(tr);
     } else {
       for (const item of displayItems) {
         const tr = document.createElement('tr');
-        const itemPct = formatPercentPair(item.retornoPct);
         const pesoPct = formatPercentPair(item.pesoCarteiraPct);
-        const signClass = getSignClass(item.retornoPct);
+        const rateTone = getRateToneClass(item.retornoPct, bench.cdiPct);
         const contribSign = getSignClass(item.contribuicaoPct);
+        const bankColor =
+          bankColorMap.get(String(item.instituicao || '').toLowerCase()) || DASHBOARD_PALETTE[0];
 
-        tr.appendChild(createTextCell(item.instituicao));
+        // Banco + color dot
+        const bankTd = document.createElement('td');
+        const bankWrap = document.createElement('div');
+        bankWrap.className = 'bank-cell';
+        const bankDot = document.createElement('span');
+        bankDot.className = 'color-dot';
+        bankDot.style.backgroundColor = bankColor;
+        const bankText = document.createElement('span');
+        bankText.textContent = item.instituicao;
+        bankWrap.appendChild(bankDot);
+        bankWrap.appendChild(bankText);
+        bankTd.appendChild(bankWrap);
+        tr.appendChild(bankTd);
 
+        // Fundo / Ativo + pills
         const fundTd = document.createElement('td');
         const titleDiv = document.createElement('div');
         titleDiv.className = 'fund-cell-title';
@@ -745,17 +1489,71 @@ export function initApp() {
           addTag(item.tipoAtivo, item.isento && item.tributacao !== 'Isento' ? 'tag-exempt' : '');
         }
         if (item.tributacao !== 'Tributado') {
-          addTag(item.tributacao, item.tributacao === 'Isento' ? 'tag-exempt' : '');
+          const taxTagCls =
+            item.tributacao === 'Isento'
+              ? 'tag-exempt'
+              : item.tributacao === 'VGBL' || item.tributacao === 'PGBL'
+                ? 'tag-prev'
+                : '';
+          addTag(item.tributacao, taxTagCls);
+        }
+        if (item.dataVencimento) {
+          addTag(`Venc. ${formatIsoDateBR(item.dataVencimento)}`);
+        }
+        if (item.taxaAdminPct !== null && Number.isFinite(item.taxaAdminPct) && item.taxaAdminPct > 0) {
+          addTag(`Tx Adm ${formatPercentPair(item.taxaAdminPct).short} a.a.`);
         }
         fundTd.appendChild(tagsDiv);
         tr.appendChild(fundTd);
 
-        tr.appendChild(createTextCell(formatBRL(item.valor), 'num'));
-        tr.appendChild(createTextCell(pesoPct.short, 'num'));
+        // Valor (R$) — Edição Inline Direta
+        const valTd = document.createElement('td');
+        valTd.className = 'num inline-edit-td';
+        valTd.appendChild(
+          createInlineCellEditor({
+            item,
+            field: 'valor',
+            displayValue: formatNumberForInput(item.valor, { minDecimals: 2, maxDecimals: 2 }),
+            maskOptions: { allowNegative: false, minDecimals: 2, maxDecimals: 2 }
+          })
+        );
+        tr.appendChild(valTd);
 
+        // Peso (%) + Cobalt mini progress bar
+        const pesoTd = document.createElement('td');
+        pesoTd.className = 'num';
+        const weightWrap = document.createElement('div');
+        weightWrap.className = 'weight-cell';
+        const weightVal = document.createElement('span');
+        weightVal.textContent = pesoPct.short;
+        const track = document.createElement('div');
+        track.className = 'weight-bar-track';
+        const fill = document.createElement('div');
+        fill.className = 'weight-bar-fill';
+        const relWidth = item.pesoCarteiraPct > 0 ? Math.max(6, Math.min(100, (item.pesoCarteiraPct / maxPeso) * 100)) : 0;
+        fill.style.width = `${relWidth.toFixed(1)}%`;
+        track.appendChild(fill);
+        weightWrap.appendChild(weightVal);
+        weightWrap.appendChild(track);
+        pesoTd.appendChild(weightWrap);
+        tr.appendChild(pesoTd);
+
+        // Retorno (%) — Edição Inline Direta + Eq. Trib.
         const retTd = document.createElement('td');
-        retTd.className = `num ${signClass}`.trim();
-        retTd.textContent = itemPct.short;
+        retTd.className = `num inline-edit-td ${rateTone}`.trim();
+        retTd.appendChild(
+          createInlineCellEditor({
+            item,
+            field: 'retornoPct',
+            displayValue: formatNumberForInput(item.retornoPct, {
+              allowNegative: true,
+              minDecimals: 2,
+              maxDecimals: 4
+            }),
+            extraClass: `inline-cell-rate ${rateTone}`.trim(),
+            maskOptions: { allowNegative: true, minDecimals: 2, maxDecimals: 4 }
+          })
+        );
         if (item.grossUpPct !== null) {
           const gu = document.createElement('span');
           gu.className = 'sub-metric';
@@ -764,6 +1562,7 @@ export function initApp() {
         }
         tr.appendChild(retTd);
 
+        // Contribuição (p.p. + bps)
         const contribTd = document.createElement('td');
         contribTd.className = `num ${contribSign}`.trim();
         contribTd.textContent = formatSignedPp(item.contribuicaoPct);
@@ -773,8 +1572,18 @@ export function initApp() {
         contribTd.appendChild(bpsSpan);
         tr.appendChild(contribTd);
 
-        tr.appendChild(createTextCell(formatPctCdi(item.pctCdi), 'num'));
+        // % CDI
+        const cdiTone =
+          item.pctCdi !== null
+            ? item.pctCdi < 0
+              ? 'is-negative'
+              : item.pctCdi >= 100
+                ? 'is-positive'
+                : 'is-warning'
+            : '';
+        tr.appendChild(createTextCell(formatPctCdi(item.pctCdi), `num ${cdiTone}`.trim()));
 
+        // Ações (Editar completo no Drawer / Excluir)
         const actionsTd = document.createElement('td');
         actionsTd.className = 'actions-col no-print';
         const actionsWrap = document.createElement('div');
@@ -782,14 +1591,25 @@ export function initApp() {
 
         const editBtn = document.createElement('button');
         editBtn.type = 'button';
-        editBtn.className = 'btn btn-sm';
-        editBtn.textContent = 'Editar';
+        editBtn.className = 'icon-btn';
+        editBtn.title = 'Editar todos os dados do ativo';
+        editBtn.setAttribute('aria-label', 'Editar todos os dados do ativo');
+        editBtn.appendChild(createIconSvg(['M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z']));
         editBtn.addEventListener('click', () => {
           editingEntryId = item.id;
+          taxManuallyOverridden = true;
+          tipoManuallyOverridden = true;
           entryInstituicao.value = item.instituicao;
           entryFundo.value = item.fundo;
           entryClasse.value = item.classe;
           entryTipoAtivo.value = item.tipoAtivo || '';
+          if (entryRfVencimento) entryRfVencimento.value = item.dataVencimento || '';
+          if (entryRfTaxaAdmin) {
+            entryRfTaxaAdmin.value =
+              item.taxaAdminPct !== null && Number.isFinite(item.taxaAdminPct)
+                ? formatNumberForInput(item.taxaAdminPct, { minDecimals: 2, maxDecimals: 2 })
+                : '';
+          }
           entryValor.value = formatNumberForInput(item.valor, { minDecimals: 2, maxDecimals: 2 });
           entryRetorno.value = formatNumberForInput(item.retornoPct, {
             allowNegative: true,
@@ -797,20 +1617,32 @@ export function initApp() {
             maxDecimals: 4
           });
           entryTributacao.value = item.tributacao;
-          entrySubmitBtn.textContent = 'Salvar';
-          entryCancelBtn.classList.remove('is-hidden');
+          if (entryAutodetectBadge) {
+            entryAutodetectBadge.textContent = '';
+            entryAutodetectBadge.classList.add('is-hidden');
+          }
           showFormError('');
-          entryInstituicao.focus();
+          openEntryDrawer('edit');
         });
 
         const removeBtn = document.createElement('button');
         removeBtn.type = 'button';
-        removeBtn.className = 'btn btn-sm btn-danger';
-        removeBtn.textContent = 'Excluir';
+        removeBtn.className = 'icon-btn is-danger';
+        removeBtn.title = 'Excluir ativo';
+        removeBtn.setAttribute('aria-label', 'Excluir ativo');
+        removeBtn.appendChild(
+          createIconSvg([
+            'M3 6h18',
+            'M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6',
+            'M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2'
+          ])
+        );
         removeBtn.addEventListener('click', () => {
-          if (editingEntryId === item.id) resetEntryForm();
+          if (editingEntryId === item.id) {
+            resetEntryForm();
+            closeEntryDrawer();
+          }
           store.removeEntry(selectedYear, selectedMonth, item.id);
-          prevSimCustomized = false;
           render();
         });
 
@@ -823,7 +1655,7 @@ export function initApp() {
 
       const totalTr = document.createElement('tr');
       totalTr.appendChild(createTextCell('Total da Carteira'));
-      totalTr.appendChild(createTextCell(fundoLabel));
+      totalTr.appendChild(createTextCell(ativoLabel, 'label-muted'));
       totalTr.appendChild(createTextCell(formatBRL(resumo.patrimonioTotal), 'num'));
       totalTr.appendChild(createTextCell('100,00%', 'num'));
       totalTr.appendChild(
@@ -832,7 +1664,7 @@ export function initApp() {
       totalTr.appendChild(
         createTextCell(formatSignedPp(resumo.retornoConsolidadoPct), `num ${signClassTotal}`.trim())
       );
-      totalTr.appendChild(createTextCell(formatPctCdi(resumo.benchmarks.pctCdi), 'num'));
+      totalTr.appendChild(createTextCell(formatPctCdi(resumo.benchmarks.pctCdi), `num ${alphaSign}`.trim()));
       totalTr.appendChild(createTextCell('', 'actions-col no-print'));
       entriesTfoot.appendChild(totalTr);
     }
@@ -855,19 +1687,31 @@ export function initApp() {
         const tr = document.createElement('tr');
         const instPct = formatPercentPair(inst.retornoConsolidadoPct);
         const instPeso = formatPercentPair(inst.pesoCarteiraPct);
-        const signClass = getSignClass(inst.retornoConsolidadoPct);
+        const tone = getRateToneClass(inst.retornoConsolidadoPct, bench.cdiPct);
+        const bankColor =
+          bankColorMap.get(String(inst.instituicao || '').toLowerCase()) || DASHBOARD_PALETTE[0];
 
-        tr.appendChild(createTextCell(inst.instituicao));
+        const bankTd = document.createElement('td');
+        const bankWrap = document.createElement('div');
+        bankWrap.className = 'bank-cell';
+        const dot = document.createElement('span');
+        dot.className = 'color-dot';
+        dot.style.backgroundColor = bankColor;
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = inst.instituicao;
+        bankWrap.appendChild(dot);
+        bankWrap.appendChild(nameSpan);
+        bankTd.appendChild(bankWrap);
+        tr.appendChild(bankTd);
+
         tr.appendChild(createTextCell(String(inst.quantidadeFundos), 'num'));
         tr.appendChild(createTextCell(formatBRL(inst.patrimonioTotal), 'num'));
         tr.appendChild(createTextCell(instPeso.short, 'num'));
-        tr.appendChild(
-          createTextCell(`${instPct.short} (${instPct.exact})`, `num ${signClass}`.trim())
-        );
+        tr.appendChild(createTextCell(instPct.short, `num ${tone}`.trim()));
         tr.appendChild(
           createTextCell(formatSignedPp(inst.contribuicaoPct), `num ${getSignClass(inst.contribuicaoPct)}`.trim())
         );
-        tr.appendChild(createTextCell(formatPctCdi(inst.pctCdi), 'num'));
+        tr.appendChild(createTextCell(formatPctCdi(inst.pctCdi), `num ${tone}`.trim()));
         institutionsTbody.appendChild(tr);
       }
 
@@ -876,13 +1720,11 @@ export function initApp() {
       totalInstTr.appendChild(createTextCell(String(numFundos), 'num'));
       totalInstTr.appendChild(createTextCell(formatBRL(resumo.patrimonioTotal), 'num'));
       totalInstTr.appendChild(createTextCell('100,00%', 'num'));
-      totalInstTr.appendChild(
-        createTextCell(`${pct.short} (${pct.exact})`, `num ${signClassTotal}`.trim())
-      );
+      totalInstTr.appendChild(createTextCell(pct.short, `num ${signClassTotal}`.trim()));
       totalInstTr.appendChild(
         createTextCell(formatSignedPp(resumo.retornoConsolidadoPct), `num ${signClassTotal}`.trim())
       );
-      totalInstTr.appendChild(createTextCell(formatPctCdi(resumo.benchmarks.pctCdi), 'num'));
+      totalInstTr.appendChild(createTextCell(formatPctCdi(resumo.benchmarks.pctCdi), `num ${alphaSign}`.trim()));
       institutionsTfoot.appendChild(totalInstTr);
     }
 
@@ -905,19 +1747,31 @@ export function initApp() {
         const tr = document.createElement('tr');
         const clsPct = formatPercentPair(cls.retornoConsolidadoPct);
         const clsPeso = formatPercentPair(cls.pesoCarteiraPct);
-        const signClass = getSignClass(cls.retornoConsolidadoPct);
+        const tone = getRateToneClass(cls.retornoConsolidadoPct, bench.cdiPct);
+        const clsColor =
+          classColorMap.get(String(cls.classe || '').toLowerCase()) || DASHBOARD_PALETTE[0];
 
-        tr.appendChild(createTextCell(cls.classe));
+        const clsTd = document.createElement('td');
+        const clsWrap = document.createElement('div');
+        clsWrap.className = 'bank-cell';
+        const dot = document.createElement('span');
+        dot.className = 'color-dot';
+        dot.style.backgroundColor = clsColor;
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = cls.classe;
+        clsWrap.appendChild(dot);
+        clsWrap.appendChild(nameSpan);
+        clsTd.appendChild(clsWrap);
+        tr.appendChild(clsTd);
+
         tr.appendChild(createTextCell(String(cls.quantidadeFundos), 'num'));
         tr.appendChild(createTextCell(formatBRL(cls.patrimonioTotal), 'num'));
         tr.appendChild(createTextCell(clsPeso.short, 'num'));
-        tr.appendChild(
-          createTextCell(`${clsPct.short} (${clsPct.exact})`, `num ${signClass}`.trim())
-        );
+        tr.appendChild(createTextCell(clsPct.short, `num ${tone}`.trim()));
         tr.appendChild(
           createTextCell(formatSignedPp(cls.contribuicaoPct), `num ${getSignClass(cls.contribuicaoPct)}`.trim())
         );
-        tr.appendChild(createTextCell(formatPctCdi(cls.pctCdi), 'num'));
+        tr.appendChild(createTextCell(formatPctCdi(cls.pctCdi), `num ${tone}`.trim()));
         classesTbody.appendChild(tr);
       }
 
@@ -926,17 +1780,16 @@ export function initApp() {
       totalClsTr.appendChild(createTextCell(String(numFundos), 'num'));
       totalClsTr.appendChild(createTextCell(formatBRL(resumo.patrimonioTotal), 'num'));
       totalClsTr.appendChild(createTextCell('100,00%', 'num'));
-      totalClsTr.appendChild(
-        createTextCell(`${pct.short} (${pct.exact})`, `num ${signClassTotal}`.trim())
-      );
+      totalClsTr.appendChild(createTextCell(pct.short, `num ${signClassTotal}`.trim()));
       totalClsTr.appendChild(
         createTextCell(formatSignedPp(resumo.retornoConsolidadoPct), `num ${signClassTotal}`.trim())
       );
-      totalClsTr.appendChild(createTextCell(formatPctCdi(resumo.benchmarks.pctCdi), 'num'));
+      totalClsTr.appendChild(createTextCell(formatPctCdi(resumo.benchmarks.pctCdi), `num ${alphaSign}`.trim()));
       classesTfoot.appendChild(totalClsTr);
     }
 
-    renderPrevidenciaSimulator(resumo);
+    updateEntryLivePreview();
+    updateViewVisibility();
   }
 
   function renderAnnualXray(anual) {
@@ -965,67 +1818,96 @@ export function initApp() {
     lastAnnualSummary = anual;
 
     const pctAnual = formatPercentPair(anual.rendimentoAnualCompostoPct);
-    const signAnual = getSignClass(anual.rendimentoAnualCompostoPct);
 
-    annualTitle.textContent = `Histórico Anual — ${selectedYear}`;
+    annualTitle.textContent = `Histórico Anual Composto — ${selectedYear}`;
     annualMonthsCount.textContent =
       anual.mesesComLancamento === 1
         ? '1 mês com lançamentos'
         : `${anual.mesesComLancamento} meses com lançamentos`;
 
     annualRendimento2.textContent = pctAnual.short;
-    annualRendimento2.className = `annual-value ${signAnual}`.trim();
+    annualRendimento2.className = 'annual-value';
     annualRendimento4.textContent = `(${pctAnual.exact})`;
 
     annualPctCdi.textContent =
       anual.benchmarks.pctCdiAnual !== null ? `${formatPctCdi(anual.benchmarks.pctCdiAnual)} CDI` : '—';
-    annualPctCdi.className =
-      `annual-value mono ${anual.benchmarks.pctCdiAnual !== null ? getSignClass(anual.benchmarks.pctCdiAnual - 100) : ''}`.trim();
+    annualPctCdi.className = 'annual-value';
 
-    const realAnual = formatPercentPair(anual.benchmarks.retornoRealAnualPct);
-    annualRetornoReal.textContent = anual.mesesComLancamento > 0 ? realAnual.short : '0,00%';
+    const realAnualVal = anual.benchmarks.retornoRealAnualPct;
+    const realAnual = formatPercentPair(realAnualVal);
+    annualRetornoReal.textContent =
+      anual.mesesComLancamento > 0 ? `${realAnualVal > 0 ? '+' : ''}${realAnual.short}` : '0,00%';
     annualRetornoReal.className =
-      `annual-value mono ${anual.mesesComLancamento > 0 ? getSignClass(anual.benchmarks.retornoRealAnualPct) : ''}`.trim();
+      `annual-value ${anual.mesesComLancamento > 0 ? getSignClass(realAnualVal) : ''}`.trim();
 
     renderAnnualXray(anual);
+
+    if (annualCurveLegend && annualCurveSvgWrap) {
+      const cdiAnualStr =
+        anual.benchmarks.cdiAnualCompostoPct !== null && anual.benchmarks.cdiAnualCompostoPct !== undefined
+          ? `${anual.benchmarks.cdiAnualCompostoPct > 0 ? '+' : ''}${formatPercentPair(anual.benchmarks.cdiAnualCompostoPct).short}`
+          : '—';
+      const portAnualStr =
+        anual.mesesComLancamento > 0
+          ? `${anual.rendimentoAnualCompostoPct > 0 ? '+' : ''}${pctAnual.short}`
+          : '0,00%';
+      annualCurveLegend.innerHTML = `
+        <span class="curve-legend-item"><span class="curve-swatch-solid"></span><strong>Carteira Acumulada (${portAnualStr})</strong></span>
+        <span class="curve-legend-item"><span class="curve-swatch-dashed"></span><span>CDI Acumulado (${cdiAnualStr})</span></span>
+      `;
+      annualCurveSvgWrap.innerHTML = renderAnnualCurveSvg(anual, selectedMonth);
+    }
 
     annualTbody.innerHTML = '';
     for (const row of anual.meses) {
       const tr = document.createElement('tr');
-      tr.className = row.temLancamentos ? 'annual-row' : 'annual-row is-empty';
+      const isSelected = row.mes === selectedMonth;
+      tr.className = [
+        'annual-row',
+        row.temLancamentos ? '' : 'is-empty',
+        isSelected ? 'is-selected-month' : ''
+      ]
+        .filter(Boolean)
+        .join(' ');
 
       const pct = formatPercentPair(row.retornoConsolidadoPct);
-      const sign = row.temLancamentos ? getSignClass(row.retornoConsolidadoPct) : '';
+      const tone = row.temLancamentos ? getRateToneClass(row.retornoConsolidadoPct, row.cdiPct) : '';
+      const monthLabel = isSelected
+        ? `${MONTH_FULL_NAMES[row.mes - 1]} ${selectedYear} (Ativo)`
+        : `${MONTH_FULL_NAMES[row.mes - 1]} ${selectedYear}`;
 
-      tr.appendChild(createTextCell(MONTH_SHORT_NAMES[row.mes - 1]));
+      tr.appendChild(createTextCell(monthLabel));
       tr.appendChild(
         createTextCell(row.temLancamentos ? formatBRL(row.patrimonioTotal) : '—', 'num')
       );
       tr.appendChild(
         createTextCell(
           row.temLancamentos ? `${pct.short} (${pct.exact})` : '—',
-          `num ${sign}`.trim()
+          `num ${tone}`.trim()
         )
       );
       tr.appendChild(
         createTextCell(row.cdiPct !== null ? formatPercentPair(row.cdiPct).short : '—', 'num')
       );
       tr.appendChild(
-        createTextCell(row.temLancamentos ? formatPctCdi(row.pctCdi) : '—', 'num')
+        createTextCell(row.temLancamentos ? formatPctCdi(row.pctCdi) : '—', `num ${tone}`.trim())
       );
       tr.appendChild(
         createTextCell(
-          row.temLancamentos ? formatPercentPair(row.retornoRealPct).short : '—',
+          row.temLancamentos
+            ? `${row.retornoRealPct > 0 ? '+' : ''}${formatPercentPair(row.retornoRealPct).short}`
+            : '—',
           `num ${row.temLancamentos ? getSignClass(row.retornoRealPct) : ''}`.trim()
         )
       );
 
       tr.addEventListener('click', () => {
         selectedMonth = row.mes;
-        prevSimCustomized = false;
         cloneConfirmBar.classList.add('is-hidden');
         resetEntryForm();
+        setActiveView('resumo');
         render();
+        syncBcbBenchmarksForPeriod(selectedYear, selectedMonth, { force: false, silent: true });
       });
 
       annualTbody.appendChild(tr);
@@ -1057,10 +1939,37 @@ export function initApp() {
     renderExecutivePrint(activeClient);
   }
 
+  function stepPeriod(deltaMonths) {
+    let nextMonth = selectedMonth + deltaMonths;
+    let nextYear = selectedYear;
+    if (nextMonth < 1) {
+      nextMonth = 12;
+      nextYear -= 1;
+    } else if (nextMonth > 12) {
+      nextMonth = 1;
+      nextYear += 1;
+    }
+    const availableYears = store.getAvailableYears([2025, 2026, 2027]);
+    if (!availableYears.includes(nextYear)) {
+      if (deltaMonths < 0) {
+        nextYear = availableYears[0];
+        nextMonth = 1;
+      } else {
+        nextYear = availableYears[availableYears.length - 1];
+        nextMonth = 12;
+      }
+    }
+    selectedYear = nextYear;
+    selectedMonth = nextMonth;
+    cloneConfirmBar.classList.add('is-hidden');
+    resetEntryForm();
+    render();
+    syncBcbBenchmarksForPeriod(selectedYear, selectedMonth, { force: false, silent: true });
+  }
+
   // Top selectors & Client CRUD
   clientSelect.addEventListener('change', (event) => {
     store.selectClient(event.target.value);
-    prevSimCustomized = false;
     closeClientEditor();
     resetEntryForm();
     showStatus('');
@@ -1069,19 +1978,26 @@ export function initApp() {
 
   yearSelect.addEventListener('change', (event) => {
     selectedYear = Number(event.target.value);
-    prevSimCustomized = false;
     cloneConfirmBar.classList.add('is-hidden');
     resetEntryForm();
     render();
+    syncBcbBenchmarksForPeriod(selectedYear, selectedMonth, { force: false, silent: true });
   });
 
   monthSelect.addEventListener('change', (event) => {
     selectedMonth = Number(event.target.value);
-    prevSimCustomized = false;
     cloneConfirmBar.classList.add('is-hidden');
     resetEntryForm();
     render();
+    syncBcbBenchmarksForPeriod(selectedYear, selectedMonth, { force: false, silent: true });
   });
+
+  if (prevMonthBtn) {
+    prevMonthBtn.addEventListener('click', () => stepPeriod(-1));
+  }
+  if (nextMonthBtn) {
+    nextMonthBtn.addEventListener('click', () => stepPeriod(1));
+  }
 
   newClientBtn.addEventListener('click', () => openClientEditor('create'));
   renameClientBtn.addEventListener('click', () => openClientEditor('rename'));
@@ -1097,7 +2013,6 @@ export function initApp() {
       const active = store.getActiveClient();
       if (active) store.renameClient(active.id, name);
     }
-    prevSimCustomized = false;
     closeClientEditor();
     resetEntryForm();
     render();
@@ -1107,32 +2022,99 @@ export function initApp() {
     const active = store.getActiveClient();
     if (!active) return;
     store.deleteClient(active.id);
-    prevSimCustomized = false;
     closeClientEditor();
     resetEntryForm();
     render();
   });
 
-  loadSampleBtn.addEventListener('click', () => {
+  function loadDemoAndNotify() {
     store.loadSamplePortfolio(selectedYear, selectedMonth);
-    prevSimCustomized = false;
     closeClientEditor();
     resetEntryForm();
     showStatus('Carteira demo carregada com 8 ativos (5 bancos, 4 classes, ativos isentos e previdência).');
     render();
+  }
+
+  loadSampleBtn.addEventListener('click', loadDemoAndNotify);
+
+  // Empty Month Onboarding Actions
+  if (emptyAddBtn) {
+    emptyAddBtn.addEventListener('click', () => {
+      resetEntryForm();
+      openEntryDrawer('create');
+    });
+  }
+  if (emptyDemoBtn) {
+    emptyDemoBtn.addEventListener('click', loadDemoAndNotify);
+  }
+  if (emptySyncBcbBtn) {
+    emptySyncBcbBtn.addEventListener('click', () => {
+      syncBcbBenchmarksForPeriod(selectedYear, selectedMonth, { force: true, silent: false });
+    });
+  }
+  if (emptyEditBenchBtn) {
+    emptyEditBenchBtn.addEventListener('click', () => {
+      setBenchmarksPopoverOpen(true, { focusCdi: true });
+    });
+  }
+  if (emptyCloneBtn) {
+    emptyCloneBtn.addEventListener('click', () => {
+      const res = store.clonePreviousMonth(selectedYear, selectedMonth, { overwrite: false });
+      if (res.cloned) {
+        setActiveView('lancamentos');
+        showStatus(
+          `${res.count} ativo(s) copiados de ${MONTH_FULL_NAMES[res.sourceMonth - 1]}/${res.sourceYear}. Clique em Valor ou Retorno na tabela para atualizar.`
+        );
+        render();
+      }
+    });
+  }
+
+  if (gotoLancamentosBtn) {
+    gotoLancamentosBtn.addEventListener('click', () => {
+      setActiveView('lancamentos');
+    });
+  }
+
+  // Benchmarks Popover & Config listeners
+  if (benchmarksPopoverBtn) {
+    benchmarksPopoverBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const isHidden = benchmarksPopover.classList.contains('is-hidden');
+      setBenchmarksPopoverOpen(isHidden);
+    });
+  }
+  if (benchmarksPopoverClose) {
+    benchmarksPopoverClose.addEventListener('click', () => setBenchmarksPopoverOpen(false));
+  }
+  document.addEventListener('click', (event) => {
+    if (
+      benchmarksPopover &&
+      !benchmarksPopover.classList.contains('is-hidden') &&
+      benchmarksPopoverWrap &&
+      !benchmarksPopoverWrap.contains(event.target)
+    ) {
+      setBenchmarksPopoverOpen(false);
+    }
   });
 
-  // Benchmarks & Config listeners
   function saveMonthBenchmarks() {
     const cdiPct = parseLocaleNumber(benchmarkCdiInput.value);
     const ipcaPct = parseLocaleNumber(benchmarkIpcaInput.value);
     if (!Number.isFinite(cdiPct) || !Number.isFinite(ipcaPct)) return;
+    bcbSyncedMonths.delete(`${selectedYear}-${selectedMonth}`);
     store.setBenchmark(selectedYear, selectedMonth, { cdiPct, ipcaPct });
     render();
   }
 
   benchmarkCdiInput.addEventListener('change', saveMonthBenchmarks);
   benchmarkIpcaInput.addEventListener('change', saveMonthBenchmarks);
+
+  if (syncBcbBtn) {
+    syncBcbBtn.addEventListener('click', () => {
+      syncBcbBenchmarksForPeriod(selectedYear, selectedMonth, { force: true, silent: false });
+    });
+  }
 
   grossupIrSelect.addEventListener('change', () => {
     store.updateConfig({ aliquotaIrPct: Number(grossupIrSelect.value) });
@@ -1173,20 +2155,19 @@ export function initApp() {
     kpiAnnualXrayToggle.setAttribute('aria-expanded', 'false');
   });
 
-  // Clone Previous Month
+  // Clone Previous Month (Meus Ativos)
   clonePrevBtn.addEventListener('click', () => {
     const res = store.clonePreviousMonth(selectedYear, selectedMonth, { overwrite: false });
     if (res.cloned) {
       cloneConfirmBar.classList.add('is-hidden');
-      prevSimCustomized = false;
       showStatus(
-        `${res.count} lançamento(s) clonados de ${MONTH_FULL_NAMES[res.sourceMonth - 1]}/${res.sourceYear}. Atualize valores e retornos.`
+        `${res.count} ativo(s) copiados de ${MONTH_FULL_NAMES[res.sourceMonth - 1]}/${res.sourceYear}. Clique em Valor ou Retorno para atualizar.`
       );
       render();
     } else if (res.reason === 'TARGET_NOT_EMPTY') {
       cloneConfirmBar.classList.remove('is-hidden');
     } else {
-      showStatus('Nenhum mês anterior com lançamentos foi encontrado para clonar.');
+      showStatus('Nenhum mês anterior com lançamentos foi encontrado para copiar.');
     }
   });
 
@@ -1194,13 +2175,12 @@ export function initApp() {
     const res = store.clonePreviousMonth(selectedYear, selectedMonth, { overwrite: true });
     cloneConfirmBar.classList.add('is-hidden');
     if (res.cloned) {
-      prevSimCustomized = false;
       showStatus(
-        `Mês substituído com ${res.count} lançamento(s) de ${MONTH_FULL_NAMES[res.sourceMonth - 1]}/${res.sourceYear}.`
+        `Mês substituído com ${res.count} ativo(s) de ${MONTH_FULL_NAMES[res.sourceMonth - 1]}/${res.sourceYear}.`
       );
       render();
     } else {
-      showStatus('Nenhum mês anterior encontrado para clonar.');
+      showStatus('Nenhum mês anterior encontrado para copiar.');
     }
   });
 
@@ -1208,860 +2188,150 @@ export function initApp() {
     cloneConfirmBar.classList.add('is-hidden');
   });
 
-  // Sort by contribution
+  // Sort by contribution & live search
   sortContribBtn.addEventListener('click', () => {
     sortByContribution = !sortByContribution;
     render();
   });
 
-  // Multi-bank Importer & CSV/TSV Paste Importer
-  let slotSeq = 1;
-  let reviewItemSeq = 1;
-  let importSlots = [];
-
-  function createEmptySlot() {
-    const slot = {
-      id: `slot_${slotSeq}`,
-      instituicao: '',
-      fileName: '',
-      fileKind: '',
-      pdfEngine: '',
-      bankType: '',
-      bankLabel: '',
-      refDate: null,
-      refMonth: null,
-      refYear: null,
-      benchmarks: null,
-      checksum: null,
-      clientName: null,
-      sheets: [],
-      selectedSheetIndex: 0,
-      pages: [],
-      rawLines: [],
-      headers: [],
-      detectedMap: null,
-      columnOverride: null,
-      showMapper: false,
-      showPdfPaste: false,
-      pdfPasteText: '',
-      warnings: [],
-      entries: []
-    };
-    slotSeq += 1;
-    return slot;
-  }
-
-  function setImportSlotCount(desiredCount) {
-    const count = Math.max(1, Math.min(20, Math.floor(Number(desiredCount) || 1)));
-    importBankCount.value = String(count);
-    while (importSlots.length < count) {
-      importSlots.push(createEmptySlot());
-    }
-    if (importSlots.length > count) {
-      importSlots = importSlots.slice(0, count);
-    }
-    renderMultiImportUI();
-  }
-
-  function tagReviewEntries(rawEntries, slotId) {
-    return rawEntries.map((item) => {
-      const tagged = {
-        ...item,
-        _rowId: `rev_${reviewItemSeq}`,
-        _slotId: slotId
-      };
-      reviewItemSeq += 1;
-      return tagged;
+  if (searchAtivosInput) {
+    searchAtivosInput.addEventListener('input', () => {
+      searchQuery = searchAtivosInput.value || '';
+      render();
     });
   }
 
-  function reprocessSlot(slot) {
-    if (!slot.fileKind && !slot.pdfPasteText.trim()) {
-      slot.entries = [];
-      return;
-    }
-
-    const instName = slot.instituicao.trim();
-    if (slot.fileKind === 'xlsx' || slot.fileKind === 'csv') {
-      const sheet = slot.sheets[slot.selectedSheetIndex] || slot.sheets[0];
-      const rows = sheet ? sheet.rows : [];
-      const extracted = extractEntriesFromRows(rows, {
-        instituicao: instName,
-        columnOverride: slot.columnOverride
-      });
-      slot.headers = extracted.headers;
-      slot.detectedMap = extracted.effectiveMap;
-      slot.warnings = extracted.warnings;
-      slot.entries = tagReviewEntries(extracted.entries, slot.id);
-    } else if (slot.fileKind === 'pdf' || slot.pdfPasteText.trim()) {
-      const sourceInput = slot.pdfPasteText.trim()
-        ? slot.pdfPasteText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n')
-        : slot.pages && slot.pages.length > 0
-          ? slot.pages
-          : slot.rawLines;
-
-      const report = parseBankPdfReport(sourceInput, {
-        instituicao: instName
-      });
-
-      if (!slot.instituicao.trim() && report.instituicao) {
-        slot.instituicao = report.instituicao;
+  // Allocation Donut mode tabs
+  if (tabAlocBanco) {
+    tabAlocBanco.addEventListener('click', () => {
+      allocViewMode = 'bank';
+      if (lastMonthSummary) {
+        renderAllocationCard(
+          lastMonthSummary,
+          buildColorMap(lastMonthSummary.instituicoes, 'instituicao'),
+          buildColorMap(lastMonthSummary.classes, 'classe')
+        );
       }
-      slot.bankType = report.bankType || '';
-      slot.bankLabel = report.bankLabel || '';
-      slot.refDate = report.refDate || null;
-      slot.refMonth = report.refMonth || null;
-      slot.refYear = report.refYear || null;
-      slot.benchmarks = report.benchmarks || null;
-      slot.checksum = report.checksum || null;
-      slot.clientName = report.clientName || null;
-      slot.warnings = report.warnings || [];
-      slot.entries = tagReviewEntries(report.entries || [], slot.id);
-    }
-  }
-
-  async function loadPdfFileIntoSlot(slot, file) {
-    const buffer = await file.arrayBuffer();
-    const bytes = new Uint8Array(buffer);
-    const isPdf =
-      file.name.toLowerCase().endsWith('.pdf') ||
-      (bytes.length >= 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46);
-
-    const parsed = isPdf
-      ? await readPdfDocument(bytes, { decompressors: BROWSER_DECOMPRESSORS })
-      : await parseUploadedFile({ name: file.name, bytes }, BROWSER_DECOMPRESSORS);
-
-    slot.fileName = file.name;
-    slot.fileKind = parsed.kind;
-    slot.pdfEngine = parsed.engine || '';
-    slot.columnOverride = null;
-    slot.selectedSheetIndex = 0;
-    slot.pdfPasteText = '';
-    if (parsed.kind === 'xlsx' || parsed.kind === 'csv') {
-      slot.sheets = parsed.sheets || [];
-      slot.pages = [];
-      slot.rawLines = [];
-      slot.showPdfPaste = false;
-    } else if (parsed.kind === 'pdf') {
-      slot.sheets = [];
-      slot.pages = parsed.pages || [];
-      slot.rawLines = parsed.lines || [];
-      slot.showPdfPaste = Boolean(parsed.isLowConfidence || parsed.lines.length === 0);
-    }
-
-    reprocessSlot(slot);
-
-    // Fallback: auto-fill institution name from filename only if content detection didn't recognize it
-    if (!slot.instituicao) {
-      const lowerFile = file.name.toLowerCase();
-      const matchedBank = DEFAULT_INSTITUICOES.find((b) =>
-        lowerFile.includes(b.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''))
-      );
-      if (matchedBank) {
-        slot.instituicao = matchedBank;
-        reprocessSlot(slot);
-      }
-    }
-
-    if (parsed.warnings && parsed.warnings.length > 0) {
-      slot.warnings = [...parsed.warnings, ...slot.warnings];
-    }
-  }
-
-  function collectAllReviewEntries() {
-    const all = [];
-    for (const slot of importSlots) {
-      for (const entry of slot.entries) {
-        all.push(entry);
-      }
-    }
-    return all;
-  }
-
-  function updateReviewSummaryOnly() {
-    const allEntries = collectAllReviewEntries();
-    const hasEntries = allEntries.length > 0;
-    multiImportReview.classList.toggle('is-hidden', !hasEntries);
-    multiImportConfirmBtn.disabled = !hasEntries;
-
-    if (!hasEntries) return;
-
-    const summary = summarizeConsolidatedBatch(allEntries);
-    const instLabel = summary.totalInstituicoes === 1 ? '1 instituição' : `${summary.totalInstituicoes} instituições`;
-    const ativoLabel = summary.totalAtivos === 1 ? '1 ativo' : `${summary.totalAtivos} ativos`;
-    multiImportTotalSummary.textContent = `Patrimônio Total Somado: ${formatBRL(summary.total)} · ${instLabel} · ${ativoLabel}`;
-
-    multiImportBankBreakdown.textContent = summary.porInstituicao
-      .map((g) => `${g.instituicao}: ${formatBRL(g.total)} (${g.count})`)
-      .join(' · ');
-
-    if (summary.inferredReturnCount > 0) {
-      multiImportInferredNote.classList.remove('is-hidden');
-      multiImportInferredNote.textContent =
-        `${summary.inferredReturnCount} ativo(s) sem retorno no arquivo preenchido(s) com 0,00% (destacados para revisão).`;
-    } else {
-      multiImportInferredNote.classList.add('is-hidden');
-      multiImportInferredNote.textContent = '';
-    }
-
-    // Meta bar: detected dates, client, and benchmarks across uploaded PDFs
-    if (multiImportMetaBar) {
-      const loadedSlots = importSlots.filter((s) => s.entries.length > 0);
-      const refPeriods = [];
-      const cdiCandidates = [];
-      const ipcaCandidates = [];
-      let detectedClientName = null;
-
-      for (const s of loadedSlots) {
-        if (s.refMonth && s.refYear) {
-          refPeriods.push({ month: s.refMonth, year: s.refYear, refDate: s.refDate, bank: s.instituicao || s.bankLabel });
-        }
-        if (s.benchmarks && Number.isFinite(s.benchmarks.cdiPct)) {
-          cdiCandidates.push({ val: s.benchmarks.cdiPct, bank: s.instituicao });
-        }
-        if (s.benchmarks && Number.isFinite(s.benchmarks.ipcaPct)) {
-          ipcaCandidates.push({ val: s.benchmarks.ipcaPct, bank: s.instituicao });
-        }
-        if (!detectedClientName && s.clientName) {
-          detectedClientName = s.clientName;
-        }
-      }
-
-      const infoParts = [];
-      if (detectedClientName) infoParts.push(`Cliente no PDF: ${detectedClientName}`);
-      const primaryRef = refPeriods[0] || null;
-      if (primaryRef) {
-        infoParts.push(`Referência detectada: ${MONTH_SHORT_NAMES[primaryRef.month - 1]}/${primaryRef.year}`);
-      }
-      if (cdiCandidates.length > 0) {
-        infoParts.push(`CDI detectado: ${formatPercentPair(cdiCandidates[0].val).short}`);
-      }
-      if (ipcaCandidates.length > 0) {
-        const distinctIpca = [...new Set(ipcaCandidates.map((x) => x.val))];
-        const ipcaText = distinctIpca.map((v) => formatPercentPair(v).short).join(' / ');
-        infoParts.push(`IPCA detectado: ${ipcaText}${distinctIpca.length > 1 ? ' (divergente entre bancos)' : ''}`);
-      }
-
-      if (infoParts.length === 0) {
-        multiImportMetaBar.classList.add('is-hidden');
-        multiImportMetaBar.innerHTML = '';
-      } else {
-        multiImportMetaBar.classList.remove('is-hidden');
-        multiImportMetaBar.innerHTML = '';
-
-        const textSpan = document.createElement('span');
-        textSpan.className = 'mono';
-        textSpan.textContent = infoParts.join(' · ');
-        multiImportMetaBar.appendChild(textSpan);
-
-        const actionsDiv = document.createElement('div');
-        actionsDiv.className = 'review-meta-actions';
-
-        if (primaryRef && (primaryRef.year !== selectedYear || primaryRef.month !== selectedMonth)) {
-          const goRefBtn = document.createElement('button');
-          goRefBtn.type = 'button';
-          goRefBtn.className = 'btn btn-sm';
-          goRefBtn.textContent = `Mudar mês para ${MONTH_SHORT_NAMES[primaryRef.month - 1]}/${primaryRef.year}`;
-          goRefBtn.addEventListener('click', () => {
-            selectedYear = primaryRef.year;
-            selectedMonth = primaryRef.month;
-            render();
-            updateReviewSummaryOnly();
-            showStatus(`Mês de destino alterado para ${MONTH_FULL_NAMES[selectedMonth - 1]}/${selectedYear}.`);
-          });
-          actionsDiv.appendChild(goRefBtn);
-        }
-
-        if (cdiCandidates.length > 0 || ipcaCandidates.length > 0) {
-          const applyBenchBtn = document.createElement('button');
-          applyBenchBtn.type = 'button';
-          applyBenchBtn.className = 'btn btn-sm';
-          applyBenchBtn.textContent = 'Aplicar CDI/IPCA detectados';
-          applyBenchBtn.addEventListener('click', () => {
-            const currentBench = store.getBenchmark(selectedYear, selectedMonth);
-            const nextCdi = cdiCandidates.length > 0 ? cdiCandidates[0].val : currentBench.cdiPct;
-            const nextIpca = ipcaCandidates.length > 0 ? ipcaCandidates[0].val : currentBench.ipcaPct;
-            store.setBenchmark(selectedYear, selectedMonth, { cdiPct: nextCdi, ipcaPct: nextIpca });
-            render();
-            showStatus(
-              `Benchmarks de ${MONTH_FULL_NAMES[selectedMonth - 1]}/${selectedYear} atualizados: CDI ${formatPercentPair(nextCdi).short} · IPCA ${formatPercentPair(nextIpca).short}.`
-            );
-          });
-          actionsDiv.appendChild(applyBenchBtn);
-        }
-
-        if (actionsDiv.childNodes.length > 0) {
-          multiImportMetaBar.appendChild(actionsDiv);
-        }
-      }
-    }
-  }
-
-  function renderMultiImportReviewTable() {
-    const allEntries = collectAllReviewEntries();
-    updateReviewSummaryOnly();
-    multiImportReviewTbody.innerHTML = '';
-
-    for (const entry of allEntries) {
-      const tr = document.createElement('tr');
-
-      // Instituição
-      const instTd = document.createElement('td');
-      const instInput = document.createElement('input');
-      instInput.type = 'text';
-      instInput.className = 'review-input';
-      instInput.setAttribute('list', 'instituicoes-datalist');
-      instInput.placeholder = 'Banco';
-      instInput.value = entry.instituicao || '';
-      instInput.addEventListener('change', () => {
-        entry.instituicao = instInput.value.trim();
-        updateReviewSummaryOnly();
-      });
-      instTd.appendChild(instInput);
-      tr.appendChild(instTd);
-
-      // Fundo / Ativo
-      const fundoTd = document.createElement('td');
-      const fundoInput = document.createElement('input');
-      fundoInput.type = 'text';
-      fundoInput.className = 'review-input';
-      fundoInput.value = entry.fundo || '';
-      fundoInput.addEventListener('change', () => {
-        entry.fundo = fundoInput.value.trim();
-      });
-      fundoTd.appendChild(fundoInput);
-      tr.appendChild(fundoTd);
-
-      // Classe de Ativo
-      const classeTd = document.createElement('td');
-      const classeInput = document.createElement('input');
-      classeInput.type = 'text';
-      classeInput.className = 'review-input';
-      classeInput.setAttribute('list', 'classes-datalist');
-      classeInput.value = entry.classe || '';
-      classeInput.addEventListener('change', () => {
-        entry.classe = classeInput.value.trim() || 'Pós fixado';
-      });
-      classeTd.appendChild(classeInput);
-      tr.appendChild(classeTd);
-
-      // Tipo de Ativo
-      const tipoTd = document.createElement('td');
-      const tipoInput = document.createElement('input');
-      tipoInput.type = 'text';
-      tipoInput.className = 'review-input';
-      tipoInput.setAttribute('list', 'tipos-ativo-datalist');
-      tipoInput.value = entry.tipoAtivo || '';
-      tipoInput.addEventListener('change', () => {
-        entry.tipoAtivo = tipoInput.value.trim();
-      });
-      tipoTd.appendChild(tipoInput);
-      tr.appendChild(tipoTd);
-
-      // Tributação
-      const tribTd = document.createElement('td');
-      const tribSelect = document.createElement('select');
-      tribSelect.className = 'review-input';
-      for (const optVal of VALID_TRIBUTACOES) {
-        const opt = document.createElement('option');
-        opt.value = optVal;
-        opt.textContent = optVal;
-        if (optVal === entry.tributacao) opt.selected = true;
-        tribSelect.appendChild(opt);
-      }
-      tribSelect.addEventListener('change', () => {
-        entry.tributacao = tribSelect.value;
-      });
-      tribTd.appendChild(tribSelect);
-      tr.appendChild(tribTd);
-
-      // Valor (R$)
-      const valTd = document.createElement('td');
-      valTd.className = 'num';
-      const valInput = document.createElement('input');
-      valInput.type = 'text';
-      valInput.inputMode = 'decimal';
-      valInput.className = 'review-input review-input-num';
-      valInput.value = formatNumberForInput(entry.valor, { minDecimals: 2, maxDecimals: 2 });
-      attachNumericMask(valInput, { allowNegative: false, minDecimals: 2, maxDecimals: 2 });
-      valInput.addEventListener('change', () => {
-        const parsed = parseLocaleNumber(valInput.value);
-        if (Number.isFinite(parsed) && parsed >= 0) {
-          entry.valor = parsed;
-          updateReviewSummaryOnly();
-        }
-      });
-      valTd.appendChild(valInput);
-      tr.appendChild(valTd);
-
-      // Retorno (%)
-      const retTd = document.createElement('td');
-      retTd.className = 'num';
-      const retInput = document.createElement('input');
-      retInput.type = 'text';
-      retInput.inputMode = 'decimal';
-      retInput.className = `review-input review-input-num ${entry.retornoInferido ? 'is-inferred' : ''}`.trim();
-      retInput.value = formatNumberForInput(entry.retornoPct, {
-        allowNegative: true,
-        minDecimals: 2,
-        maxDecimals: 4
-      });
-      attachNumericMask(retInput, { allowNegative: true, minDecimals: 2, maxDecimals: 4 });
-      retInput.addEventListener('change', () => {
-        const parsed = parseLocaleNumber(retInput.value);
-        if (Number.isFinite(parsed)) {
-          entry.retornoPct = parsed;
-          entry.retornoInferido = false;
-          retInput.classList.remove('is-inferred');
-          updateReviewSummaryOnly();
-        }
-      });
-      retTd.appendChild(retInput);
-      tr.appendChild(retTd);
-
-      // Remover linha
-      const actTd = document.createElement('td');
-      actTd.className = 'actions-col';
-      const rmBtn = document.createElement('button');
-      rmBtn.type = 'button';
-      rmBtn.className = 'btn btn-sm btn-danger';
-      rmBtn.textContent = '×';
-      rmBtn.title = 'Remover ativo desta importação';
-      rmBtn.addEventListener('click', () => {
-        const owner = importSlots.find((s) => s.id === entry._slotId);
-        if (owner) {
-          owner.entries = owner.entries.filter((e) => e._rowId !== entry._rowId);
-        }
-        renderMultiImportUI();
-      });
-      actTd.appendChild(rmBtn);
-      tr.appendChild(actTd);
-
-      multiImportReviewTbody.appendChild(tr);
-    }
-  }
-
-  function renderSlotMapper(slot) {
-    const box = document.createElement('div');
-    box.className = 'slot-mapper-box';
-
-    if (slot.sheets.length > 1) {
-      const sheetLabel = document.createElement('label');
-      sheetLabel.textContent = 'Aba da planilha';
-      const sheetSel = document.createElement('select');
-      slot.sheets.forEach((sh, idx) => {
-        const opt = document.createElement('option');
-        opt.value = String(idx);
-        opt.textContent = sh.name;
-        if (idx === slot.selectedSheetIndex) opt.selected = true;
-        sheetSel.appendChild(opt);
-      });
-      sheetSel.addEventListener('change', () => {
-        slot.selectedSheetIndex = Number(sheetSel.value) || 0;
-        slot.columnOverride = null;
-        reprocessSlot(slot);
-        renderMultiImportUI();
-      });
-      sheetLabel.appendChild(sheetSel);
-      box.appendChild(sheetLabel);
-    }
-
-    const colFields = [
-      { key: 'fundoCol', label: 'Coluna: Ativo / Fundo' },
-      { key: 'valorCol', label: 'Coluna: Valor (R$)' },
-      { key: 'retornoCol', label: 'Coluna: Retorno (%)' },
-      { key: 'classeCol', label: 'Coluna: Classe' },
-      { key: 'tipoAtivoCol', label: 'Coluna: Tipo de Ativo' },
-      { key: 'tributacaoCol', label: 'Coluna: Tributação' }
-    ];
-
-    const currentMap = slot.detectedMap || {};
-    for (const cf of colFields) {
-      const lbl = document.createElement('label');
-      lbl.textContent = cf.label;
-      const sel = document.createElement('select');
-
-      const noneOpt = document.createElement('option');
-      noneOpt.value = '-1';
-      noneOpt.textContent = '— Auto / Nenhuma —';
-      sel.appendChild(noneOpt);
-
-      slot.headers.forEach((headerName, idx) => {
-        const opt = document.createElement('option');
-        opt.value = String(idx);
-        opt.textContent = `${idx + 1}: ${headerName}`;
-        if (currentMap[cf.key] === idx) opt.selected = true;
-        sel.appendChild(opt);
-      });
-
-      sel.addEventListener('change', () => {
-        const nextOverride = { ...(slot.columnOverride || currentMap), [cf.key]: Number(sel.value) };
-        slot.columnOverride = nextOverride;
-        reprocessSlot(slot);
-        renderMultiImportUI();
-      });
-
-      lbl.appendChild(sel);
-      box.appendChild(lbl);
-    }
-
-    return box;
-  }
-
-  function renderMultiImportSlots() {
-    importSlotsGrid.innerHTML = '';
-
-    importSlots.forEach((slot, index) => {
-      const card = document.createElement('div');
-      card.className = `import-slot-card ${slot.entries.length > 0 ? 'is-loaded' : ''}`.trim();
-
-      const head = document.createElement('div');
-      head.className = 'import-slot-head';
-
-      const idxSpan = document.createElement('span');
-      idxSpan.className = 'import-slot-index';
-      idxSpan.textContent = `Instituição #${index + 1}`;
-      head.appendChild(idxSpan);
-
-      const statusSpan = document.createElement('span');
-      statusSpan.className = 'import-slot-status mono';
-      if (slot.entries.length > 0) {
-        const sumSlot = summarizeConsolidatedBatch(slot.entries);
-        statusSpan.textContent = `${slot.entries.length} ativo(s) · ${formatBRL(sumSlot.total)}`;
-        statusSpan.classList.add('is-positive');
-      } else if (slot.fileName) {
-        statusSpan.textContent = 'PDF carregado (revisar)';
-      } else {
-        statusSpan.textContent = 'Aguardando PDF';
-      }
-      head.appendChild(statusSpan);
-      card.appendChild(head);
-
-      const controls = document.createElement('div');
-      controls.className = 'import-slot-controls';
-
-      const bankField = document.createElement('label');
-      bankField.className = 'field-stack';
-      const bankLbl = document.createElement('span');
-      bankLbl.className = 'label-muted';
-      bankLbl.textContent = 'Instituição Bancária';
-      const bankInput = document.createElement('input');
-      bankInput.type = 'text';
-      bankInput.setAttribute('list', 'instituicoes-datalist');
-      bankInput.placeholder = 'Ex.: BTG, XP, Safra, Itaú';
-      bankInput.value = slot.instituicao;
-      bankInput.addEventListener('change', () => {
-        slot.instituicao = bankInput.value.trim();
-        if (slot.fileKind || slot.pdfPasteText.trim()) {
-          reprocessSlot(slot);
-          renderMultiImportUI();
-        }
-      });
-      bankField.appendChild(bankLbl);
-      bankField.appendChild(bankInput);
-      controls.appendChild(bankField);
-
-      const fileInputId = `slot-file-${slot.id}`;
-      const uploadLabel = document.createElement('label');
-      uploadLabel.className = 'btn btn-sm file-btn';
-      uploadLabel.setAttribute('for', fileInputId);
-      uploadLabel.textContent = slot.fileName ? 'Trocar PDF' : 'Upload relatório PDF';
-
-      const fileInput = document.createElement('input');
-      fileInput.id = fileInputId;
-      fileInput.type = 'file';
-      fileInput.accept = '.pdf,application/pdf';
-      fileInput.className = 'sr-only';
-      fileInput.addEventListener('change', async (event) => {
-        const file = event.target.files?.[0];
-        if (!file) return;
-        try {
-          await loadPdfFileIntoSlot(slot, file);
-        } catch (err) {
-          slot.fileName = file.name;
-          slot.warnings = [`Erro ao ler arquivo: ${err.message}`];
-          slot.entries = [];
-        }
-        fileInput.value = '';
-        renderMultiImportUI();
-      });
-      uploadLabel.appendChild(fileInput);
-      controls.appendChild(uploadLabel);
-      card.appendChild(controls);
-
-      if (slot.fileName) {
-        const fileInfo = document.createElement('div');
-        fileInfo.className = 'slot-file-info';
-
-        const nameSpan = document.createElement('span');
-        const fileNameStrong = document.createElement('span');
-        fileNameStrong.className = 'slot-file-name';
-        fileNameStrong.textContent = slot.fileName;
-        nameSpan.appendChild(fileNameStrong);
-        nameSpan.appendChild(document.createTextNode(` · ${slot.fileKind.toUpperCase()}`));
-        fileInfo.appendChild(nameSpan);
-
-        const btnBox = document.createElement('div');
-        btnBox.className = 'btn-group';
-
-        const pasteBtn = document.createElement('button');
-        pasteBtn.type = 'button';
-        pasteBtn.className = 'btn btn-sm';
-        pasteBtn.textContent = slot.showPdfPaste ? 'Ocultar texto PDF' : 'Colar texto do PDF';
-        pasteBtn.addEventListener('click', () => {
-          slot.showPdfPaste = !slot.showPdfPaste;
-          renderMultiImportSlots();
-        });
-        btnBox.appendChild(pasteBtn);
-
-        fileInfo.appendChild(btnBox);
-        card.appendChild(fileInfo);
-      }
-
-      if (slot.bankLabel) {
-        const metaRow = document.createElement('div');
-        metaRow.className = 'slot-meta-row';
-
-        const layoutBadge = document.createElement('span');
-        layoutBadge.className = `slot-meta-badge ${slot.bankType && slot.bankType !== 'generic' ? 'is-ok' : ''}`.trim();
-        layoutBadge.textContent = slot.bankLabel;
-        metaRow.appendChild(layoutBadge);
-
-        if (slot.refDate) {
-          const dateBadge = document.createElement('span');
-          dateBadge.className = 'slot-meta-badge';
-          dateBadge.textContent = `Ref. ${slot.refDate}`;
-          metaRow.appendChild(dateBadge);
-        }
-
-        if (slot.checksum && slot.checksum.matched !== null) {
-          const chkBadge = document.createElement('span');
-          chkBadge.className = `slot-meta-badge ${slot.checksum.matched ? 'is-ok' : 'is-warn'}`;
-          chkBadge.textContent = slot.checksum.matched ? 'Soma conferida ✔' : 'Verificar soma';
-          metaRow.appendChild(chkBadge);
-        }
-
-        card.appendChild(metaRow);
-      }
-
-      if (slot.warnings.length > 0) {
-        const warnList = document.createElement('div');
-        warnList.className = 'slot-warnings-list';
-        for (const wText of slot.warnings.slice(0, 3)) {
-          const warnDiv = document.createElement('div');
-          warnDiv.className = 'slot-warning';
-          warnDiv.textContent = wText;
-          warnList.appendChild(warnDiv);
-        }
-        card.appendChild(warnList);
-      }
-
-      if (slot.showMapper && (slot.fileKind === 'xlsx' || slot.fileKind === 'csv')) {
-        card.appendChild(renderSlotMapper(slot));
-      }
-
-      if (slot.showPdfPaste) {
-        const pasteWrap = document.createElement('div');
-        pasteWrap.className = 'slot-pdf-paste';
-        const ta = document.createElement('textarea');
-        ta.rows = 3;
-        ta.className = 'mono';
-        ta.placeholder = 'Cole aqui o texto copiado do PDF (Ctrl+A / Ctrl+C no leitor de PDF)...';
-        ta.value = slot.pdfPasteText;
-        ta.addEventListener('input', () => {
-          slot.pdfPasteText = ta.value;
-        });
-        const extractBtn = document.createElement('button');
-        extractBtn.type = 'button';
-        extractBtn.className = 'btn btn-sm';
-        extractBtn.textContent = 'Extrair ativos do texto colado';
-        extractBtn.addEventListener('click', () => {
-          reprocessSlot(slot);
-          renderMultiImportUI();
-        });
-        pasteWrap.appendChild(ta);
-        pasteWrap.appendChild(extractBtn);
-        card.appendChild(pasteWrap);
-      }
-
-      importSlotsGrid.appendChild(card);
     });
   }
 
-  function renderMultiImportUI() {
-    renderMultiImportSlots();
-    renderMultiImportReviewTable();
-  }
-
-  function setImporterTab(mode) {
-    const isMulti = mode === 'multi';
-    importTabMulti.classList.toggle('btn-active', isMulti);
-    importTabPaste.classList.toggle('btn-active', !isMulti);
-    importMultiView.classList.toggle('is-hidden', !isMulti);
-    importPasteView.classList.toggle('is-hidden', isMulti);
-  }
-
-  importTabMulti.addEventListener('click', () => setImporterTab('multi'));
-  importTabPaste.addEventListener('click', () => setImporterTab('paste'));
-
-  importBankCount.addEventListener('change', () => {
-    setImportSlotCount(importBankCount.value);
-  });
-  importBankDec.addEventListener('click', () => {
-    setImportSlotCount((Number(importBankCount.value) || 1) - 1);
-  });
-  importBankInc.addEventListener('click', () => {
-    setImportSlotCount((Number(importBankCount.value) || 1) + 1);
-  });
-  importClearSlotsBtn.addEventListener('click', () => {
-    const count = Math.max(1, Math.min(20, Math.floor(Number(importBankCount.value) || 2)));
-    importSlots = [];
-    setImportSlotCount(count);
-  });
-
-  if (importBulkPdfInput) {
-    importBulkPdfInput.addEventListener('change', async (event) => {
-      const files = Array.from(event.target.files || []);
-      if (files.length === 0) return;
-
-      const count = Math.max(1, Math.min(20, files.length));
-      importBankCount.value = String(count);
-      importSlots = [];
-      for (let i = 0; i < count; i += 1) {
-        importSlots.push(createEmptySlot());
+  if (tabAlocClasse) {
+    tabAlocClasse.addEventListener('click', () => {
+      allocViewMode = 'class';
+      if (lastMonthSummary) {
+        renderAllocationCard(
+          lastMonthSummary,
+          buildColorMap(lastMonthSummary.instituicoes, 'instituicao'),
+          buildColorMap(lastMonthSummary.classes, 'classe')
+        );
       }
-
-      for (let i = 0; i < count; i += 1) {
-        try {
-          await loadPdfFileIntoSlot(importSlots[i], files[i]);
-        } catch (err) {
-          importSlots[i].fileName = files[i].name;
-          importSlots[i].warnings = [`Erro ao ler arquivo: ${err.message}`];
-          importSlots[i].entries = [];
-        }
-      }
-
-      importBulkPdfInput.value = '';
-      renderMultiImportUI();
     });
   }
 
-  multiImportConfirmBtn.addEventListener('click', () => {
-    const allEntries = collectAllReviewEntries();
-    if (allEntries.length === 0) return;
-
-    const missingInst = allEntries.some((e) => !String(e.instituicao || '').trim());
-    if (missingInst) {
-      showStatus('Informe o nome da Instituição Bancária em todos os ativos antes de consolidar.');
-      return;
-    }
-
-    const sanitized = allEntries
-      .filter((e) => String(e.fundo || '').trim() && Number.isFinite(Number(e.valor)) && Number(e.valor) >= 0)
-      .map((e) => ({
-        instituicao: String(e.instituicao).trim(),
-        fundo: String(e.fundo).trim(),
-        classe: String(e.classe || '').trim() || 'Pós fixado',
-        tipoAtivo: String(e.tipoAtivo || '').trim(),
-        tributacao: e.tributacao || 'Tributado',
-        regimeIrPrevidencia: e.regimeIrPrevidencia || null,
-        liquidez: String(e.liquidez || '').trim(),
-        movimentacaoLiquida: Number.isFinite(Number(e.movimentacaoLiquida)) ? Number(e.movimentacaoLiquida) : 0,
-        valor: Number(e.valor),
-        retornoPct: Number.isFinite(Number(e.retornoPct)) ? Number(e.retornoPct) : 0
-      }));
-
-    if (sanitized.length === 0) {
-      showStatus('Nenhum lançamento válido para consolidar.');
-      return;
-    }
-
-    const mode = multiImportMode.value;
-    if (mode === 'replace-month') {
-      store.replaceMonthEntries(selectedYear, selectedMonth, sanitized);
-    } else if (mode === 'append') {
-      store.addEntriesBatch(selectedYear, selectedMonth, sanitized);
-    } else {
-      store.replaceEntriesForInstitutions(selectedYear, selectedMonth, sanitized);
-    }
-
-    const summary = summarizeConsolidatedBatch(sanitized);
-    importSlots = [];
-    setImportSlotCount(2);
-    importerPanel.classList.add('is-hidden');
-    prevSimCustomized = false;
-    showStatus(
-      `Consolidação concluída: ${summary.totalAtivos} ativo(s) de ${summary.totalInstituicoes} instituição(ões) (${formatBRL(summary.total)}) em ${MONTH_FULL_NAMES[selectedMonth - 1]}/${selectedYear}.`
-    );
-    render();
-  });
-
-  // Inicializa os 2 slots padrão
-  setImportSlotCount(2);
-
-  toggleImporterBtn.addEventListener('click', () => {
-    const isHidden = importerPanel.classList.toggle('is-hidden');
-    if (!isHidden && importSlots.length === 0) {
-      setImportSlotCount(importBankCount.value || 2);
-    }
-  });
-
-  importerCloseBtn.addEventListener('click', () => {
-    importerPanel.classList.add('is-hidden');
-    importerPreviewBox.classList.add('is-hidden');
-    pendingImportedEntries = [];
-    importerConfirmBtn.disabled = true;
-  });
-
-  function runImportPreview() {
-    const parsed = parseTabularPortfolio(importerTextarea.value);
-    pendingImportedEntries = parsed.validEntries;
-    importerConfirmBtn.disabled = parsed.validEntries.length === 0;
-    importerPreviewBox.classList.remove('is-hidden');
-    importerPreviewBox.innerHTML = '';
-
-    const summary = document.createElement('div');
-    summary.className = 'mono';
-    summary.textContent = `Delimitador: ${parsed.delimiter === '\t' ? 'TAB (Excel)' : `"${parsed.delimiter}"`} · Válidas: ${parsed.validEntries.length} · Erros: ${parsed.errors.length}`;
-    importerPreviewBox.appendChild(summary);
-
-    if (parsed.errors.length > 0) {
-      for (const err of parsed.errors.slice(0, 5)) {
-        const errDiv = document.createElement('div');
-        errDiv.className = 'is-negative mono';
-        errDiv.textContent = `Linha ${err.line}: ${err.reason}`;
-        importerPreviewBox.appendChild(errDiv);
-      }
-    }
+  // Entry Drawer controls
+  if (openEntryDrawerBtn) {
+    openEntryDrawerBtn.addEventListener('click', () => {
+      resetEntryForm();
+      openEntryDrawer('create');
+    });
+  }
+  if (entryDrawerClose) {
+    entryDrawerClose.addEventListener('click', () => {
+      resetEntryForm();
+      closeEntryDrawer();
+    });
+  }
+  if (entryDrawerBackdrop) {
+    entryDrawerBackdrop.addEventListener('click', () => {
+      resetEntryForm();
+      closeEntryDrawer();
+    });
   }
 
-  importerPreviewBtn.addEventListener('click', runImportPreview);
+  if (entryDetailsToggle && entryOptionalDetails) {
+    entryDetailsToggle.addEventListener('click', () => {
+      const currentlyHidden = entryOptionalDetails.classList.contains('is-hidden');
+      setDetailsExpanded(currentlyHidden);
+    });
+  }
 
-  csvFileInput.addEventListener('change', (event) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      importerTextarea.value = String(reader.result || '');
-      runImportPreview();
-    };
-    reader.readAsText(file, 'UTF-8');
-    csvFileInput.value = '';
+  for (const chip of bankChips) {
+    chip.addEventListener('click', () => {
+      entryInstituicao.value = chip.dataset.bankChip || '';
+      syncBankChipSelection();
+      entryFundo.focus();
+    });
+  }
+
+  entryInstituicao.addEventListener('input', syncBankChipSelection);
+  entryFundo.addEventListener('input', applyAssetNameAutoDetection);
+  entryTipoAtivo.addEventListener('input', () => {
+    tipoManuallyOverridden = true;
+    syncRendaFixaFields();
+  });
+  entryTipoAtivo.addEventListener('change', () => {
+    tipoManuallyOverridden = true;
+    syncRendaFixaFields();
+  });
+  if (entryRfVencimento) {
+    entryRfVencimento.addEventListener('change', updateDetailsSummary);
+  }
+
+  for (const btn of taxSegBtns) {
+    btn.addEventListener('click', () => {
+      taxManuallyOverridden = true;
+      entryTributacao.value = btn.dataset.taxVal || 'Tributado';
+      syncTaxSegSelection();
+      updateEntryLivePreview();
+    });
+  }
+
+  entryTributacao.addEventListener('change', () => {
+    taxManuallyOverridden = true;
+    syncTaxSegSelection();
+    updateEntryLivePreview();
   });
 
-  importerConfirmBtn.addEventListener('click', () => {
-    if (pendingImportedEntries.length === 0) return;
-    const count = pendingImportedEntries.length;
-    store.addEntriesBatch(selectedYear, selectedMonth, pendingImportedEntries);
-    pendingImportedEntries = [];
-    importerTextarea.value = '';
-    importerPreviewBox.classList.add('is-hidden');
-    importerConfirmBtn.disabled = true;
-    importerPanel.classList.add('is-hidden');
-    prevSimCustomized = false;
-    showStatus(`${count} lançamento(s) importados em ${MONTH_FULL_NAMES[selectedMonth - 1]}/${selectedYear}.`);
-    render();
+  entryValor.addEventListener('input', updateEntryLivePreview);
+  entryRetorno.addEventListener('input', updateEntryLivePreview);
+
+  document.addEventListener('keydown', (event) => {
+    const tag = (event.target?.tagName || '').toLowerCase();
+    const isTyping = tag === 'input' || tag === 'textarea' || tag === 'select';
+    if (event.key === 'Escape') {
+      if (benchmarksPopover && !benchmarksPopover.classList.contains('is-hidden')) {
+        setBenchmarksPopoverOpen(false);
+      }
+      if (entryDrawer && !entryDrawer.classList.contains('is-hidden')) {
+        resetEntryForm();
+        closeEntryDrawer();
+      }
+      if (appSidebar && appSidebar.classList.contains('is-open')) {
+        appSidebar.classList.remove('is-open');
+      }
+    } else if (!isTyping && !event.ctrlKey && !event.metaKey && !event.altKey && (event.key === 'n' || event.key === 'N')) {
+      event.preventDefault();
+      resetEntryForm();
+      openEntryDrawer('create');
+    }
   });
+
+  // Sidebar Navigation & Mobile Menu
+  for (const item of navItems) {
+    item.addEventListener('click', () => {
+      const targetView = item.dataset.view;
+      if (targetView) {
+        setActiveView(targetView);
+      }
+      if (appSidebar) appSidebar.classList.remove('is-open');
+    });
+  }
+
+  if (mobileMenuBtn && appSidebar) {
+    mobileMenuBtn.addEventListener('click', () => {
+      appSidebar.classList.toggle('is-open');
+    });
+  }
 
   // Backup JSON & Print PDF
   backupExportBtn.addEventListener('click', () => {
@@ -2078,16 +2348,14 @@ export function initApp() {
     window.print();
   });
 
-  // Previdência simulator live inputs
-  for (const inputEl of [simPrevValor, simPrevRetorno, simPrevTaxaAtual, simPrevTaxaNova]) {
-    inputEl.addEventListener('input', () => {
-      prevSimCustomized = true;
-      updatePrevidenciaSimulationTable();
-    });
-  }
-
   // Entry Form submit/cancel
-  entryCancelBtn.addEventListener('click', resetEntryForm);
+  entryCancelBtn.addEventListener('click', () => {
+    const wasEditing = Boolean(editingEntryId);
+    resetEntryForm();
+    if (wasEditing) {
+      closeEntryDrawer();
+    }
+  });
 
   entryForm.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -2100,11 +2368,11 @@ export function initApp() {
     const retornoPct = parseLocaleNumber(entryRetorno.value);
 
     if (!instituicao) {
-      showFormError('Informe a Instituição (Banco).');
+      showFormError('Informe o Banco (Instituição).');
       return;
     }
     if (!fundo) {
-      showFormError('Informe o nome do Fundo ou Ativo.');
+      showFormError('Informe o nome do Ativo ou Fundo.');
       return;
     }
     if (!classe) {
@@ -2120,38 +2388,56 @@ export function initApp() {
       return;
     }
 
+    const isRf = isRendaFixaSelection();
+    const dataVencimento = isRf && entryRfVencimento ? entryRfVencimento.value.trim() : '';
+    const rawTaxa = isRf && entryRfTaxaAdmin ? entryRfTaxaAdmin.value.trim() : '';
+    const parsedTaxa = rawTaxa ? parseLocaleNumber(rawTaxa) : null;
+    if (isRf && rawTaxa && (!Number.isFinite(parsedTaxa) || parsedTaxa < 0)) {
+      showFormError('Informe uma Taxa de Administração válida (maior ou igual a zero).');
+      return;
+    }
+
     const payload = {
       instituicao,
       fundo,
       classe,
       tipoAtivo,
       tributacao,
+      dataVencimento,
+      taxaAdminPct: parsedTaxa,
       valor,
       retornoPct
     };
 
-    if (editingEntryId) {
+    const wasEditing = Boolean(editingEntryId);
+    if (wasEditing) {
       store.updateEntry(selectedYear, selectedMonth, editingEntryId, payload);
     } else {
       store.addEntry(selectedYear, selectedMonth, payload);
     }
 
-    prevSimCustomized = false;
-    resetEntryForm();
+    const keepAdding = Boolean(entryKeepAdding && entryKeepAdding.checked) && !wasEditing;
+    resetEntryForm({ focusAfter: keepAdding });
+    if (!keepAdding) {
+      closeEntryDrawer();
+    } else {
+      showStatus(`"${fundo}" salvo em ${MONTH_FULL_NAMES[selectedMonth - 1]}/${selectedYear}. Adicione o próximo!`);
+    }
     render();
   });
 
   // Masks on all numeric inputs
   attachNumericMask(entryValor, { allowNegative: false, minDecimals: 2, maxDecimals: 2 });
   attachNumericMask(entryRetorno, { allowNegative: true, minDecimals: 2, maxDecimals: 4 });
+  if (entryRfTaxaAdmin) {
+    attachNumericMask(entryRfTaxaAdmin, { allowNegative: false, minDecimals: 2, maxDecimals: 2 });
+  }
   attachNumericMask(benchmarkCdiInput, { allowNegative: true, minDecimals: 2, maxDecimals: 4 });
   attachNumericMask(benchmarkIpcaInput, { allowNegative: true, minDecimals: 2, maxDecimals: 4 });
-  attachNumericMask(simPrevValor, { allowNegative: false, minDecimals: 2, maxDecimals: 2 });
-  attachNumericMask(simPrevRetorno, { allowNegative: true, minDecimals: 2, maxDecimals: 2 });
-  attachNumericMask(simPrevTaxaAtual, { allowNegative: false, minDecimals: 2, maxDecimals: 2 });
-  attachNumericMask(simPrevTaxaNova, { allowNegative: false, minDecimals: 2, maxDecimals: 2 });
 
+  setActiveView('resumo');
   render();
+  syncBcbBenchmarksForPeriod(selectedYear, selectedMonth, { force: false, silent: true });
 }
 
 if (typeof document !== 'undefined') {

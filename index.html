@@ -3,575 +3,932 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Consolidador de Carteira — Glass-Box &amp; Benchmarks</title>
+  <title>Consolidador — Wealth &amp; Glass-Box</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
   <link rel="stylesheet" href="./src/styles.css" />
 </head>
 <body>
   <div class="app-shell no-print">
-    <!-- 1. Barra Superior (Cliente, Ano, Mês dropdown, Demo, Backup e PDF) -->
-    <header class="top-bar no-print">
-      <div class="top-bar-group">
-        <div class="brand">CONSOLIDADOR</div>
-        <label class="field-inline" for="client-select">
-          <span class="label-muted">Cliente</span>
-          <select id="client-select" aria-label="Selecionar cliente ou carteira"></select>
-        </label>
-        <div class="btn-group">
-          <button type="button" id="new-client-btn" class="btn">+ Novo</button>
-          <button type="button" id="rename-client-btn" class="btn">Renomear</button>
-          <button type="button" id="delete-client-btn" class="btn btn-danger">Excluir</button>
+    <!-- 1. SIDEBAR FIXA 244px -->
+    <aside id="app-sidebar" class="sidebar no-print" aria-label="Menu lateral">
+      <div class="sidebar-top">
+        <!-- Brand Mark -->
+        <div class="brand-block">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
+              <path d="M2 17l10 5 10-5"></path>
+              <path d="M2 12l10 5 10-5"></path>
+            </svg>
+          </div>
+          <div>
+            <p class="brand-title">CONSOLIDADOR</p>
+            <p class="brand-sub">Wealth &amp; Glass-Box</p>
+          </div>
         </div>
-      </div>
 
-      <div class="top-bar-group">
-        <label class="field-inline" for="year-select">
-          <span class="label-muted">Ano</span>
-          <select id="year-select" aria-label="Selecionar ano"></select>
-        </label>
-        <label class="field-inline" for="month-select">
-          <span class="label-muted">Mês</span>
-          <select id="month-select" name="month" aria-label="Selecionar mês">
-            <option value="1">Janeiro</option>
-            <option value="2">Fevereiro</option>
-            <option value="3">Março</option>
-            <option value="4">Abril</option>
-            <option value="5">Maio</option>
-            <option value="6">Junho</option>
-            <option value="7">Julho</option>
-            <option value="8">Agosto</option>
-            <option value="9">Setembro</option>
-            <option value="10">Outubro</option>
-            <option value="11">Novembro</option>
-            <option value="12">Dezembro</option>
-          </select>
-        </label>
-        <button type="button" id="load-sample-btn" class="btn btn-subtle">
-          Carregar demo
-        </button>
-        <button type="button" id="toggle-importer-btn" class="btn">
-          Importar Relatórios PDF
-        </button>
-        <button type="button" id="backup-export-btn" class="btn btn-subtle">
-          Backup JSON
-        </button>
-        <button type="button" id="print-report-btn" class="btn btn-primary">
-          Gerar Relatório PDF
-        </button>
-      </div>
-    </header>
-
-    <!-- Editor inline de cliente -->
-    <form id="client-editor-form" class="client-editor is-hidden no-print" autocomplete="off">
-      <span id="client-editor-label" class="label-muted">Novo cliente</span>
-      <input
-        id="client-editor-input"
-        type="text"
-        placeholder="Nome do cliente ou carteira"
-        required
-      />
-      <button type="submit" class="btn btn-primary">Salvar</button>
-      <button type="button" id="client-editor-cancel" class="btn">Cancelar</button>
-    </form>
-
-    <!-- Barra discreta de Benchmarks e Parâmetros de Auditoria -->
-    <section id="benchmarks-bar" class="params-bar no-print" aria-label="Benchmarks e parâmetros">
-      <div class="params-group">
-        <span class="params-title">BENCHMARKS DO MÊS</span>
-        <label class="field-inline" for="benchmark-cdi">
-          <span class="label-muted">CDI (%)</span>
-          <input id="benchmark-cdi" type="text" inputmode="decimal" class="input-compact mono" />
-        </label>
-        <label class="field-inline" for="benchmark-ipca">
-          <span class="label-muted">IPCA (%)</span>
-          <input id="benchmark-ipca" type="text" inputmode="decimal" class="input-compact mono" />
-        </label>
-      </div>
-      <div class="params-group">
-        <label class="field-inline" for="grossup-ir-select">
-          <span class="label-muted">IR Gross-Up</span>
-          <select id="grossup-ir-select" aria-label="Alíquota de IR para Gross-Up">
-            <option value="15">15,0%</option>
-            <option value="17.5">17,5%</option>
-            <option value="20">20,0%</option>
-            <option value="22.5">22,5%</option>
-          </select>
-        </label>
-      </div>
-    </section>
-
-    <p id="status-banner" class="status-banner is-hidden no-print" role="status"></p>
-
-    <!-- Painel Unificado de Importação Multi-Instituição (Relatórios PDF) -->
-    <section id="importer-panel" class="panel importer-panel is-hidden no-print" aria-label="Importar relatórios PDF de instituições bancárias">
-      <div class="panel-header">
-        <div>
-          <h2 class="panel-title">Importar Relatórios PDF — Consolidação Multi-Instituição</h2>
-          <span class="label-muted">Informe quantas instituições bancárias deseja consolidar e faça upload do relatório em PDF de cada banco.</span>
-        </div>
-        <div class="btn-group">
-          <button type="button" id="import-tab-multi" class="btn btn-sm btn-active">Upload PDF por Instituição</button>
-          <button type="button" id="import-tab-paste" class="btn btn-sm">Colar Texto / CSV</button>
-          <button type="button" id="importer-close-btn" class="btn btn-sm">Fechar</button>
-        </div>
-      </div>
-
-      <!-- Modo 1: Upload PDF por Instituição -->
-      <div id="import-multi-view" class="import-view">
-        <div class="import-count-bar">
-          <label class="field-inline" for="import-bank-count">
-            <span class="label-muted">Quantas instituições bancárias deseja enviar?</span>
-            <div class="stepper-group">
-              <button type="button" id="import-bank-dec" class="btn btn-sm" aria-label="Diminuir quantidade de instituições">−</button>
-              <input
-                id="import-bank-count"
-                type="number"
-                min="1"
-                max="20"
-                step="1"
-                value="2"
-                class="input-compact mono"
-                aria-label="Quantidade de instituições bancárias"
-              />
-              <button type="button" id="import-bank-inc" class="btn btn-sm" aria-label="Aumentar quantidade de instituições">+</button>
+        <!-- Card de Cliente Ativo -->
+        <div class="client-card">
+          <div class="client-card-head">
+            <span class="client-card-eyebrow">Cliente Ativo</span>
+            <div class="client-quick-actions">
+              <button type="button" id="new-client-btn" class="icon-btn" title="Novo cliente" aria-label="Novo cliente">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 5v14"></path>
+                  <path d="M5 12h14"></path>
+                </svg>
+              </button>
+              <button type="button" id="rename-client-btn" class="icon-btn" title="Renomear cliente" aria-label="Renomear cliente">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"></path>
+                </svg>
+              </button>
+              <button type="button" id="delete-client-btn" class="icon-btn is-danger" title="Excluir cliente" aria-label="Excluir cliente">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 6h18"></path>
+                  <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path>
+                  <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path>
+                </svg>
+              </button>
             </div>
-          </label>
-          <div class="btn-group">
-            <label class="btn btn-sm btn-primary file-btn" for="import-bulk-pdf-input">
-              Selecionar vários PDFs
-              <input id="import-bulk-pdf-input" type="file" accept=".pdf,application/pdf" multiple class="sr-only" />
-            </label>
-            <button type="button" id="import-clear-slots-btn" class="btn btn-sm btn-subtle">Limpar PDFs</button>
           </div>
+
+          <div class="client-selector-row">
+            <span id="client-avatar" class="client-avatar" aria-hidden="true">CP</span>
+            <div class="client-select-wrap">
+              <select id="client-select" class="client-select-native" aria-label="Selecionar cliente ou carteira"></select>
+              <span class="client-sub-label">Carteira consolidada</span>
+            </div>
+          </div>
+
+          <!-- Editor inline de cliente -->
+          <form id="client-editor-form" class="client-editor is-hidden no-print" autocomplete="off">
+            <span id="client-editor-label" class="label-muted">Novo cliente</span>
+            <input
+              id="client-editor-input"
+              type="text"
+              placeholder="Nome do cliente ou carteira"
+              required
+            />
+            <div class="client-editor-actions">
+              <button type="submit" class="btn btn-cobalt btn-sm">Salvar</button>
+              <button type="button" id="client-editor-cancel" class="btn btn-sm">Cancelar</button>
+            </div>
+          </form>
         </div>
 
-        <div id="import-slots-grid" class="import-slots-grid"></div>
+        <!-- Menu de Navegação (Abas Reais) -->
+        <nav class="sidebar-nav" aria-label="Navegação principal" role="tablist">
+          <button type="button" class="nav-item is-active" data-view="resumo" role="tab" aria-selected="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="7" height="9" x="3" y="3" rx="1"></rect>
+              <rect width="7" height="5" x="14" y="3" rx="1"></rect>
+              <rect width="7" height="9" x="14" y="12" rx="1"></rect>
+              <rect width="7" height="5" x="3" y="16" rx="1"></rect>
+            </svg>
+            <span>Resumo do Mês</span>
+          </button>
 
-        <!-- Prévia Consolidada Editável -->
-        <div id="multi-import-review" class="multi-import-review is-hidden">
-          <div class="review-summary-bar">
-            <div class="review-summary-main">
-              <span class="kpi-label">Prévia Consolidada (Editável)</span>
-              <div id="multi-import-total-summary" class="review-total-line mono"></div>
-              <div id="multi-import-bank-breakdown" class="label-muted mono"></div>
-            </div>
-            <div id="multi-import-inferred-note" class="review-note is-hidden"></div>
-          </div>
+          <button type="button" class="nav-item" data-view="lancamentos" role="tab" aria-selected="false">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 3v18h18"></path>
+              <path d="m19 9-5 5-4-4-3 3"></path>
+            </svg>
+            <span class="nav-item-label">Meus Ativos</span>
+            <span id="nav-assets-badge" class="nav-badge mono">0</span>
+          </button>
 
-          <div id="multi-import-meta-bar" class="review-meta-bar is-hidden"></div>
+          <button type="button" class="nav-item" data-view="anual" role="tab" aria-selected="false">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="18" height="18" x="3" y="4" rx="2"></rect>
+              <path d="M16 2v4"></path>
+              <path d="M8 2v4"></path>
+              <path d="M3 10h18"></path>
+            </svg>
+            <span>Histórico Anual</span>
+          </button>
+        </nav>
+      </div>
 
-          <div class="table-wrap review-table-wrap">
-            <table class="data-table review-table">
-              <thead>
-                <tr>
-                  <th>Instituição</th>
-                  <th>Fundo / Ativo</th>
-                  <th>Classe de Ativo</th>
-                  <th>Tipo de Ativo</th>
-                  <th>Tributação</th>
-                  <th class="num">Valor (R$)</th>
-                  <th class="num">Retorno (%)</th>
-                  <th class="actions-col"></th>
-                </tr>
-              </thead>
-              <tbody id="multi-import-review-tbody"></tbody>
-            </table>
-          </div>
+      <!-- Rodapé da Sidebar -->
+      <div class="sidebar-footer">
+        <div class="sidebar-util-row">
+          <button type="button" id="load-sample-btn" class="link-btn">Carregar Demo</button>
+          <span class="util-dot" aria-hidden="true">·</span>
+          <button type="button" id="backup-export-btn" class="link-btn">Backup JSON</button>
+        </div>
+        <button type="button" id="print-report-btn" class="btn btn-primary btn-full">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="16" x2="8" y1="13" y2="13"></line>
+            <line x1="16" x2="8" y1="17" y2="17"></line>
+          </svg>
+          <span>Gerar Relatório PDF</span>
+        </button>
+      </div>
+    </aside>
 
-          <div class="import-confirm-bar">
-            <label class="field-inline" for="multi-import-mode">
-              <span class="label-muted">Ao gravar no mês selecionado:</span>
-              <select id="multi-import-mode" aria-label="Modo de gravação dos lançamentos importados">
-                <option value="replace-institutions" selected>Substituir apenas as instituições enviadas</option>
-                <option value="replace-month">Substituir todo o mês</option>
-                <option value="append">Acrescentar aos lançamentos existentes</option>
+    <!-- ÁREA PRINCIPAL -->
+    <main id="visao-geral" class="main-workspace">
+      <!-- 2. TOP BAR SIMPLIFICADA -->
+      <header class="top-bar no-print">
+        <div class="top-bar-left">
+          <button type="button" id="mobile-menu-btn" class="btn btn-sm mobile-menu-btn" aria-label="Abrir menu">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="3" x2="21" y1="6" y2="6"></line>
+              <line x1="3" x2="21" y1="12" y2="12"></line>
+              <line x1="3" x2="21" y1="18" y2="18"></line>
+            </svg>
+          </button>
+
+          <h1 id="period-heading" class="period-heading">Janeiro 2026</h1>
+
+          <div class="period-nav" aria-label="Navegação de período">
+            <button type="button" id="prev-month-btn" class="period-arrow-btn" title="Mês anterior" aria-label="Mês anterior">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m15 18-6-6 6-6"></path>
+              </svg>
+            </button>
+            <div class="period-pill">
+              <select id="year-select" class="mono" aria-label="Selecionar ano"></select>
+              <span class="period-divider" aria-hidden="true"></span>
+              <select id="month-select" name="month" aria-label="Selecionar mês">
+                <option value="1">Janeiro</option>
+                <option value="2">Fevereiro</option>
+                <option value="3">Março</option>
+                <option value="4">Abril</option>
+                <option value="5">Maio</option>
+                <option value="6">Junho</option>
+                <option value="7">Julho</option>
+                <option value="8">Agosto</option>
+                <option value="9">Setembro</option>
+                <option value="10">Outubro</option>
+                <option value="11">Novembro</option>
+                <option value="12">Dezembro</option>
               </select>
-            </label>
-            <button type="button" id="multi-import-confirm-btn" class="btn btn-primary" disabled>
-              Consolidar na Carteira
+            </div>
+            <button type="button" id="next-month-btn" class="period-arrow-btn" title="Próximo mês" aria-label="Próximo mês">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m9 18 6-6-6-6"></path>
+              </svg>
             </button>
           </div>
         </div>
-      </div>
 
-      <!-- Modo 2: Colar CSV / TSV -->
-      <div id="import-paste-view" class="import-view is-hidden">
-        <div class="panel-header">
-          <div>
-            <strong class="importer-title">Colar tabela do Excel ou Google Sheets (CSV / TSV)</strong>
-            <div class="label-muted">Formato: Instituição ; Fundo ; Classe ; Valor (R$) ; Retorno (%) [; Tributação]</div>
+        <div class="top-bar-right">
+          <!-- Popover compacto de Índices e Parâmetros -->
+          <div class="benchmarks-popover-wrap">
+            <button
+              type="button"
+              id="benchmarks-popover-btn"
+              class="params-trigger-btn"
+              aria-expanded="false"
+              aria-controls="benchmarks-popover"
+              title="Ajustar CDI, IPCA e alíquota de IR para comparação"
+            >
+              <span id="benchmarks-trigger-label" class="mono">CDI 1,05% · IPCA 0,42%</span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+            </button>
+
+            <section id="benchmarks-popover" class="benchmarks-popover is-hidden" role="dialog" aria-label="Índices do mês e parâmetros">
+              <div class="popover-head">
+                <div>
+                  <h2 class="popover-title">Índices do Mês</h2>
+                  <p class="popover-sub">Usados para comparar a carteira e calcular o ganho real.</p>
+                </div>
+                <button type="button" id="benchmarks-popover-close" class="icon-btn" aria-label="Fechar índices">×</button>
+              </div>
+
+              <div class="popover-fields">
+                <label class="field-stack" for="benchmark-cdi">
+                  <span class="label-muted">CDI do mês (%)</span>
+                  <input id="benchmark-cdi" type="text" inputmode="decimal" class="param-input param-input-full" />
+                </label>
+                <label class="field-stack" for="benchmark-ipca">
+                  <span class="label-muted">IPCA do mês (%)</span>
+                  <input id="benchmark-ipca" type="text" inputmode="decimal" class="param-input param-input-full" />
+                </label>
+              </div>
+
+              <div class="popover-ir-row">
+                <label class="field-stack" for="grossup-ir-select">
+                  <span class="label-muted">
+                    Alíquota IR p/ comparação
+                    <button
+                      type="button"
+                      class="help-tip"
+                      title="Usada no cálculo de equivalência tributária (Gross-Up): mostra quanto um ativo isento teria que render se pagasse Imposto de Renda."
+                      aria-label="Explicação da alíquota de IR para comparação"
+                    >?</button>
+                  </span>
+                  <select id="grossup-ir-select" class="param-select param-select-full" aria-label="Alíquota de IR para comparação tributária">
+                    <option value="15">15,0% (acima de 720 dias)</option>
+                    <option value="17.5">17,5% (361 a 720 dias)</option>
+                    <option value="20">20,0% (181 a 360 dias)</option>
+                    <option value="22.5">22,5% (até 180 dias)</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="popover-actions">
+                <button
+                  type="button"
+                  id="sync-bcb-btn"
+                  class="param-sync-btn param-sync-btn-full"
+                  title="Buscar CDI (SGS 4391) e IPCA (SGS 433) oficiais no Banco Central do Brasil"
+                  aria-label="Sincronizar CDI e IPCA com API do Banco Central"
+                >
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path>
+                    <path d="M21 3v5h-5"></path>
+                  </svg>
+                  <span>Atualizar pelo Banco Central (BCB)</span>
+                </button>
+              </div>
+            </section>
           </div>
-          <label class="btn btn-sm file-btn" for="csv-file-input">
-            Carregar arquivo .CSV
-            <input id="csv-file-input" type="file" accept=".csv,.tsv,.txt" class="sr-only" />
-          </label>
-        </div>
-        <textarea
-          id="importer-textarea"
-          rows="5"
-          class="mono"
-          placeholder="Safra	Kinea Alpes Prev	Pós fixado	1.500.000,00	1,15%&#10;Itaú	LCI 2028	Inflação	500.000,00	0,85%"
-        ></textarea>
-        <div class="btn-group">
-          <button type="button" id="importer-preview-btn" class="btn">Pré-visualizar</button>
-          <button type="button" id="importer-confirm-btn" class="btn btn-primary" disabled>Gravar linhas válidas</button>
-        </div>
-        <div id="importer-preview-box" class="importer-preview is-hidden"></div>
-      </div>
-    </section>
 
-    <!-- 2. KPIs Consolidados do Mês -->
-    <section id="month-kpis" class="kpi-grid" aria-label="Resumo consolidado do mês">
-      <article class="kpi-card">
-        <span class="kpi-label">Patrimônio Total</span>
-        <strong id="kpi-patrimonio" class="kpi-value mono">R$ 0,00</strong>
-        <span id="kpi-contagem-patrimonio" class="kpi-sub mono">0 bancos · 0 fundos</span>
-      </article>
-      <article class="kpi-card kpi-card-interactive" id="kpi-month-xray-toggle" tabindex="0" role="button" aria-expanded="false" aria-controls="xray-month-panel">
-        <div class="kpi-label-row">
-          <span class="kpi-label">Retorno Ponderado</span>
-          <span class="xray-pill no-print">Raio-X ▾</span>
+          <button type="button" id="open-entry-drawer-btn" class="btn btn-cobalt">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14"></path>
+              <path d="M12 5v14"></path>
+            </svg>
+            <span>Novo Ativo</span>
+          </button>
         </div>
-        <div class="kpi-rate-row mono">
-          <strong id="kpi-rendimento-2" class="kpi-value">0,00%</strong>
-          <span id="kpi-rendimento-4" class="kpi-exact">(0,0000%)</span>
-        </div>
-        <span id="kpi-contagem" class="kpi-sub mono">0 bancos · 0 fundos</span>
-      </article>
-      <article class="kpi-card">
-        <span class="kpi-label">vs. CDI do Mês</span>
-        <strong id="kpi-pct-cdi" class="kpi-value mono">—</strong>
-        <span id="kpi-alpha-cdi" class="kpi-sub mono">Alpha: —</span>
-      </article>
-      <article class="kpi-card">
-        <span class="kpi-label">Retorno Real (IPCA)</span>
-        <strong id="kpi-retorno-real" class="kpi-value mono">0,00%</strong>
-        <span id="kpi-bench-ref" class="kpi-sub mono">CDI 1,05% · IPCA 0,42%</span>
-      </article>
-    </section>
+      </header>
 
-    <!-- Composição Tributária (Isento vs. Sujeito a Imposto) -->
-    <section id="tax-composition-panel" class="tax-composition" aria-label="Composição tributária do patrimônio">
-      <div id="tax-pie-wrap" class="tax-pie-wrap"></div>
-      <div class="tax-comp-info">
-        <span class="kpi-label">Composição Tributária do Patrimônio</span>
-        <div class="tax-comp-metrics mono">
-          <span class="tax-metric-item">
-            <span class="tax-dot tax-dot-exempt" aria-hidden="true"></span>
-            <span class="label-muted">Isento de Imposto:</span>
-            <strong id="tax-isento-pct" class="is-positive">0,00%</strong>
-            <span id="tax-isento-detail" class="tax-detail">R$ 0,00 · 0 ativos</span>
-          </span>
-          <span class="tax-metric-item">
-            <span class="tax-dot tax-dot-taxable" aria-hidden="true"></span>
-            <span class="label-muted">Sujeito a Imposto:</span>
-            <strong id="tax-tributavel-pct">0,00%</strong>
-            <span id="tax-tributavel-detail" class="tax-detail">R$ 0,00 · 0 ativos</span>
-          </span>
-        </div>
-      </div>
-    </section>
+      <!-- CONTEÚDO DO DASHBOARD -->
+      <div class="dashboard-content">
+        <p id="status-banner" class="status-banner is-hidden no-print" role="status"></p>
 
-    <!-- Raio-X de Auditoria Inline (Mês) -->
-    <section id="xray-month-panel" class="panel xray-panel is-hidden no-print" aria-label="Memória de cálculo do mês">
-      <div class="panel-header">
-        <div>
-          <h3 class="panel-title">Raio-X de Auditoria — Memória de Cálculo Mensal</h3>
-          <span id="xray-month-formula" class="label-muted mono">Σ((Valor_i / PatrimônioTotal) × Retorno_i)</span>
-        </div>
-        <button type="button" id="xray-month-close" class="btn btn-sm">Fechar</button>
-      </div>
-      <div id="xray-month-body" class="xray-body mono"></div>
-    </section>
-
-    <!-- 3. Lançamentos por Instituição, Fundo e Classe -->
-    <section class="panel" aria-label="Lançamentos por instituição e fundo">
-      <div class="panel-header">
-        <div>
-          <h2 id="month-title" class="panel-title">Lançamentos</h2>
-          <span id="month-count" class="label-muted mono">0 fundos</span>
-        </div>
-        <div class="btn-group no-print">
-          <button type="button" id="clone-prev-btn" class="btn">Clonar mês anterior</button>
-          <button type="button" id="sort-contrib-btn" class="btn">Ordenar: Contribuição</button>
-        </div>
-      </div>
-
-      <!-- Confirmação inline de sobrescrita ao clonar mês -->
-      <div id="clone-confirm-bar" class="inline-confirm is-hidden no-print">
-        <span id="clone-confirm-text" class="label-muted">Este mês já possui lançamentos. Deseja substituir pelos do último mês preenchido?</span>
-        <div class="btn-group">
-          <button type="button" id="clone-confirm-yes" class="btn btn-primary btn-sm">Substituir</button>
-          <button type="button" id="clone-confirm-no" class="btn btn-sm">Cancelar</button>
-        </div>
-      </div>
-
-      <!-- Formulário de Cadastro / Edição -->
-      <form id="entry-form" class="entry-form-wrap no-print" autocomplete="off">
-        <div class="entry-form-main">
-          <label class="field-stack">
-            <span class="label-muted">Instituição (Banco)</span>
-            <input
-              id="entry-instituicao"
-              type="text"
-              list="instituicoes-datalist"
-              placeholder="Ex.: Safra, BTG, Itaú, XP"
-              required
-            />
-            <datalist id="instituicoes-datalist">
-              <option value="XP"></option>
-              <option value="BTG"></option>
-              <option value="Safra"></option>
-              <option value="Itaú"></option>
-              <option value="Bradesco"></option>
-              <option value="Caixa"></option>
-              <option value="Santander"></option>
-              <option value="Banco do Brasil"></option>
-              <option value="C6"></option>
-              <option value="Inter"></option>
-              <option value="NU"></option>
-            </datalist>
-          </label>
-          <label class="field-stack">
-            <span class="label-muted">Fundo / Ativo</span>
-            <input
-              id="entry-fundo"
-              type="text"
-              placeholder="Ex.: Kinea Alpes, LCI 2028"
-              required
-            />
-          </label>
-          <label class="field-stack">
-            <span class="label-muted">Classe de Ativo</span>
-            <input
-              id="entry-classe"
-              type="text"
-              list="classes-datalist"
-              placeholder="Ex.: Pós fixado, Inflação, RV Local"
-              required
-            />
-            <datalist id="classes-datalist">
-              <option value="Pós fixado"></option>
-              <option value="Pré-Fixado"></option>
-              <option value="Inflação"></option>
-              <option value="Multimercado"></option>
-              <option value="RV Local"></option>
-              <option value="Alternativos/Hedge"></option>
-              <option value="Caixa"></option>
-            </datalist>
-          </label>
-          <label class="field-stack">
-            <span class="label-muted">Tipo de Ativo</span>
-            <input
-              id="entry-tipo-ativo"
-              type="text"
-              list="tipos-ativo-datalist"
-              placeholder="Ex.: Fundos, Renda Fixa, Previdência"
-            />
-            <datalist id="tipos-ativo-datalist">
-              <option value="Fundos"></option>
-              <option value="Renda Fixa (Emissão Bancária, Crédito Privado, TPF)"></option>
-              <option value="Renda Variável"></option>
-              <option value="Alternativos (FIIs, Estruturadas, COE, Cripto)"></option>
-              <option value="Previdência"></option>
-              <option value="Offshore"></option>
-            </datalist>
-          </label>
-        </div>
-
-        <div class="entry-form-meta">
-          <label class="field-stack">
-            <span class="label-muted">Tributação</span>
-            <select id="entry-tributacao">
-              <option value="Tributado">Tributado</option>
-              <option value="Isento">Isento (LCI/LCA/CRI/CRA)</option>
-              <option value="VGBL">VGBL</option>
-              <option value="PGBL">PGBL</option>
-            </select>
-          </label>
-          <label class="field-stack">
-            <span class="label-muted">Valor (R$)</span>
-            <input id="entry-valor" type="text" inputmode="decimal" placeholder="Ex.: 3.000.000,00" required />
-          </label>
-          <label class="field-stack">
-            <span class="label-muted">Retorno (%)</span>
-            <input id="entry-retorno" type="text" inputmode="decimal" placeholder="Ex.: 1,15 ou -0,80" required />
-          </label>
-          <div class="entry-actions">
-            <button type="submit" id="entry-submit-btn" class="btn btn-primary">Adicionar</button>
-            <button type="button" id="entry-cancel-btn" class="btn is-hidden">Cancelar</button>
-          </div>
-        </div>
-      </form>
-      <p id="form-error" class="form-error is-hidden no-print" role="alert"></p>
-
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Instituição</th>
-              <th>Fundo / Ativo</th>
-              <th class="num">Valor (R$)</th>
-              <th class="num">Peso (%)</th>
-              <th class="num">Retorno (%)</th>
-              <th class="num">Contrib. (p.p. / bps)</th>
-              <th class="num">% CDI</th>
-              <th class="actions-col no-print">Ações</th>
-            </tr>
-          </thead>
-          <tbody id="entries-tbody"></tbody>
-          <tfoot id="entries-tfoot"></tfoot>
-        </table>
-      </div>
-    </section>
-
-    <!-- 4. Consolidados: Por Instituição e Por Classe de Ativo -->
-    <div class="consolidation-grid">
-      <section class="panel" aria-label="Resumo consolidado por instituição">
-        <div class="panel-header">
-          <h2 class="panel-title">Consolidado por Instituição (Banco)</h2>
-          <span id="institutions-count" class="label-muted mono">0 bancos</span>
-        </div>
-
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Instituição</th>
-                <th class="num">Ativos</th>
-                <th class="num">Patrimônio (R$)</th>
-                <th class="num">Peso (%)</th>
-                <th class="num">Retorno (%)</th>
-                <th class="num">Contrib.</th>
-                <th class="num">% CDI</th>
-              </tr>
-            </thead>
-            <tbody id="institutions-tbody"></tbody>
-            <tfoot id="institutions-tfoot"></tfoot>
-          </table>
-        </div>
-      </section>
-
-      <section class="panel" aria-label="Resumo consolidado por classe de ativo">
-        <div class="panel-header">
-          <h2 class="panel-title">Consolidado por Classe de Ativo</h2>
-          <span id="classes-count" class="label-muted mono">0 classes</span>
-        </div>
-
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Classe</th>
-                <th class="num">Ativos</th>
-                <th class="num">Patrimônio (R$)</th>
-                <th class="num">Peso (%)</th>
-                <th class="num">Retorno (%)</th>
-                <th class="num">Contrib.</th>
-                <th class="num">% CDI</th>
-              </tr>
-            </thead>
-            <tbody id="classes-tbody"></tbody>
-            <tfoot id="classes-tfoot"></tfoot>
-          </table>
-        </div>
-      </section>
-    </div>
-
-    <!-- 5. Simulador de Portabilidade / Taxa de Administração em Previdência -->
-    <section id="previdencia-panel" class="panel is-hidden" aria-label="Simulador de Previdência">
-      <div class="panel-header">
-        <div>
-          <h2 class="panel-title">Previdência — Simulador de Portabilidade &amp; Taxa de Administração</h2>
-          <span id="previdencia-meta" class="label-muted mono"></span>
-        </div>
-      </div>
-
-      <div class="prev-sim-inputs no-print">
-        <label class="field-stack">
-          <span class="label-muted">Patrimônio Previdência (R$)</span>
-          <input id="sim-prev-valor" type="text" inputmode="decimal" />
-        </label>
-        <label class="field-stack">
-          <span class="label-muted">Retorno Bruto (% a.a.)</span>
-          <input id="sim-prev-retorno" type="text" inputmode="decimal" value="10,00" />
-        </label>
-        <label class="field-stack">
-          <span class="label-muted">Taxa Atual (% a.a.)</span>
-          <input id="sim-prev-taxa-atual" type="text" inputmode="decimal" value="1,50" />
-        </label>
-        <label class="field-stack">
-          <span class="label-muted">Taxa Alvo (% a.a.)</span>
-          <input id="sim-prev-taxa-nova" type="text" inputmode="decimal" value="0,50" />
-        </label>
-      </div>
-
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Horizonte</th>
-              <th class="num">Saldo Taxa Atual (R$)</th>
-              <th class="num">Saldo Taxa Alvo (R$)</th>
-              <th class="num">Economia Acumulada (R$)</th>
-            </tr>
-          </thead>
-          <tbody id="prev-sim-tbody"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- 6. Histórico Anual Percentual Composto -->
-    <section id="annual-history" class="panel" aria-label="Histórico anual">
-      <div class="panel-header annual-header">
-        <div>
-          <h2 id="annual-title" class="panel-title">Histórico Anual</h2>
-          <span id="annual-months-count" class="label-muted mono">0 meses com lançamentos</span>
-        </div>
-        <div class="annual-summary">
-          <div class="annual-metric annual-metric-interactive" id="kpi-annual-xray-toggle" tabindex="0" role="button" aria-expanded="false" aria-controls="xray-annual-panel">
-            <span class="label-muted">Retorno Anual Composto <span class="xray-pill no-print">Raio-X ▾</span></span>
-            <div class="kpi-rate-row mono">
-              <strong id="annual-rendimento-2" class="annual-value">0,00%</strong>
-              <span id="annual-rendimento-4" class="kpi-exact">(0,0000%)</span>
+        <!-- ESTADO INICIAL GUIADO (exibido quando o mês selecionado tem 0 ativos) -->
+        <section id="empty-month-guide" class="empty-guide-card is-hidden no-print" aria-label="Guia de início rápido">
+          <div class="empty-guide-head">
+            <div>
+              <span class="empty-guide-eyebrow">Início Rápido · 100% Manual e Direto</span>
+              <h2 id="empty-guide-title" class="empty-guide-title">Comece sua carteira em Janeiro 2026</h2>
+              <p class="empty-guide-sub">
+                Cadastre os ativos uma única vez. Nos meses seguintes, basta copiar o mês anterior e atualizar saldo e retorno direto na tabela.
+              </p>
             </div>
           </div>
-          <div class="annual-metric">
-            <span class="label-muted">vs. CDI Anual</span>
-            <strong id="annual-pct-cdi" class="annual-value mono">—</strong>
+
+          <div class="empty-steps-grid">
+            <div class="empty-step">
+              <span class="empty-step-num mono">1</span>
+              <div class="empty-step-body">
+                <strong>Confira os índices do mês</strong>
+                <p id="empty-bench-summary" class="mono">CDI 1,05% · IPCA 0,42%</p>
+                <div class="empty-step-links">
+                  <button type="button" id="empty-sync-bcb-btn" class="link-btn-cobalt">Buscar no Banco Central</button>
+                  <span class="util-dot">·</span>
+                  <button type="button" id="empty-edit-bench-btn" class="link-btn-cobalt">Ajustar manual</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="empty-step">
+              <span class="empty-step-num mono">2</span>
+              <div class="empty-step-body">
+                <strong>Lance seus ativos</strong>
+                <p>Informe apenas Banco, Nome, Classe, Valor (R$) e Retorno (%).</p>
+              </div>
+            </div>
+
+            <div class="empty-step">
+              <span class="empty-step-num mono">3</span>
+              <div class="empty-step-body">
+                <strong>Acompanhe e gere o PDF</strong>
+                <p>Gráficos, comparação com CDI/IPCA e Relatório A4 atualizam na hora.</p>
+              </div>
+            </div>
           </div>
-          <div class="annual-metric">
-            <span class="label-muted">Retorno Real Anual</span>
-            <strong id="annual-retorno-real" class="annual-value mono">0,00%</strong>
+
+          <div class="empty-guide-actions">
+            <button type="button" id="empty-add-btn" class="btn btn-cobalt">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14"></path>
+                <path d="M12 5v14"></path>
+              </svg>
+              <span>Lançar Primeiro Ativo</span>
+            </button>
+
+            <button type="button" id="empty-clone-btn" class="btn is-hidden">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect width="14" height="14" x="8" y="8" rx="2"></rect>
+                <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+              </svg>
+              <span id="empty-clone-label">Copiar ativos do mês anterior</span>
+            </button>
+
+            <button type="button" id="empty-demo-btn" class="btn btn-subtle">
+              Ver Carteira Exemplo (Demo)
+            </button>
+          </div>
+        </section>
+
+        <!-- ABA 1: RESUMO DO MÊS -->
+        <div id="view-resumo" class="tab-view" data-tab-view="resumo">
+          <!-- 3. FAIXA DE 4 KPI CARDS EXECUTIVOS -->
+          <section id="month-kpis" class="kpi-grid" aria-label="Resumo consolidado do mês">
+            <article class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">Patrimônio Total</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="kpi-icon" aria-hidden="true">
+                  <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"></path>
+                  <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"></path>
+                </svg>
+              </div>
+              <div class="kpi-body">
+                <strong id="kpi-patrimonio" class="kpi-value kpi-value-money mono">R$ 0,00</strong>
+                <span id="kpi-contagem-patrimonio" class="kpi-sub">0 bancos · 0 ativos</span>
+              </div>
+            </article>
+
+            <article class="kpi-card kpi-card-interactive" id="kpi-month-xray-toggle" tabindex="0" role="button" aria-expanded="false" aria-controls="xray-month-panel">
+              <div class="kpi-head">
+                <span class="kpi-label">Retorno do Mês</span>
+                <span class="xray-pill no-print">Ver conta ↗</span>
+              </div>
+              <div class="kpi-body">
+                <div class="kpi-rate-row">
+                  <strong id="kpi-rendimento-2" class="kpi-value mono">0,00%</strong>
+                  <span id="kpi-rendimento-4" class="kpi-exact mono">(0,0000%)</span>
+                </div>
+                <span class="kpi-sub">Média ponderada pelo valor de cada ativo</span>
+                <span id="kpi-contagem" class="sr-only">0 bancos · 0 ativos</span>
+              </div>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">
+                  Performance vs. CDI
+                  <button
+                    type="button"
+                    class="help-tip"
+                    title="Percentual do CDI atingido no mês. O Alpha mostra a diferença direta em pontos percentuais (p.p.) acima ou abaixo do CDI."
+                    aria-label="Explicação de Performance vs. CDI e Alpha"
+                  >?</button>
+                </span>
+                <svg id="kpi-cdi-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" class="kpi-icon is-positive" aria-hidden="true">
+                  <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+                  <polyline points="16 7 22 7 22 13"></polyline>
+                </svg>
+              </div>
+              <div class="kpi-body">
+                <strong id="kpi-pct-cdi" class="kpi-value mono">—</strong>
+                <span id="kpi-alpha-cdi" class="kpi-pill mono">Diferença: —</span>
+              </div>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">
+                  Retorno Real (IPCA)
+                  <button
+                    type="button"
+                    class="help-tip"
+                    title="Rentabilidade real descontando a inflação (IPCA) do mês: (1 + Retorno) / (1 + IPCA) - 1."
+                    aria-label="Explicação do Retorno Real"
+                  >?</button>
+                </span>
+                <svg id="kpi-real-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" class="kpi-icon is-positive" aria-hidden="true">
+                  <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+                  <polyline points="16 7 22 7 22 13"></polyline>
+                </svg>
+              </div>
+              <div class="kpi-body">
+                <div class="kpi-rate-row">
+                  <strong id="kpi-retorno-real" class="kpi-value mono">0,00%</strong>
+                  <span id="kpi-real-badge" class="kpi-pill is-hidden">Acima IPCA</span>
+                </div>
+                <span id="kpi-bench-ref" class="kpi-sub mono">Ref.: CDI 1,05% · IPCA 0,42%</span>
+              </div>
+            </article>
+          </section>
+
+          <!-- Auditoria de Cálculo Inline (Mês) -->
+          <section id="xray-month-panel" class="panel xray-panel is-hidden no-print" aria-label="Memória de cálculo do mês">
+            <div class="panel-header">
+              <div>
+                <h3 class="panel-title">Memória de Cálculo do Mês (Auditoria)</h3>
+                <p id="xray-month-formula" class="panel-subtitle mono">Σ((Valor_i / PatrimônioTotal) × Retorno_i)</p>
+              </div>
+              <button type="button" id="xray-month-close" class="btn btn-sm">Fechar</button>
+            </div>
+            <div id="xray-month-body" class="xray-body mono"></div>
+          </section>
+
+          <!-- 4. SEÇÃO DE INTELIGÊNCIA VISUAL -->
+          <section class="visual-grid" aria-label="Inteligência visual da carteira">
+            <!-- Card A: Alocação da Carteira (Donut) -->
+            <article class="viz-card viz-col-alloc">
+              <header class="viz-head">
+                <h2 class="viz-title">Alocação da Carteira</h2>
+                <div class="seg-tabs" role="tablist" aria-label="Modo de alocação">
+                  <button type="button" id="tab-aloc-banco" class="seg-tab is-active" role="tab" aria-selected="true">Por Banco</button>
+                  <button type="button" id="tab-aloc-classe" class="seg-tab" role="tab" aria-selected="false">Por Classe</button>
+                </div>
+              </header>
+              <div class="alloc-body">
+                <div id="alloc-donut-wrap" class="alloc-donut-wrap"></div>
+                <ul id="alloc-legend" class="alloc-legend"></ul>
+              </div>
+            </article>
+
+            <!-- Card B: Retorno por Instituição vs. CDI -->
+            <article class="viz-card viz-col-bars">
+              <header class="viz-head">
+                <div>
+                  <h2 class="viz-title">Retorno por Banco vs. CDI</h2>
+                  <p id="bars-cdi-subtitle" class="viz-sub">Rentabilidade mensal ponderada frente ao CDI</p>
+                </div>
+                <span id="bars-cdi-badge" class="cdi-badge">CDI 1,05%</span>
+              </header>
+              <div id="inst-bars-wrap" class="bars-chart-wrap"></div>
+            </article>
+
+            <!-- Card C: Eficiência Tributária -->
+            <article id="tax-composition-panel" class="viz-card viz-col-tax" aria-label="Composição tributária do patrimônio">
+              <header class="viz-head">
+                <div>
+                  <h2 class="viz-title">
+                    Eficiência Tributária
+                    <button
+                      type="button"
+                      class="help-tip"
+                      title="Ativos isentos (LCI, LCA, CRI, CRA) não pagam IR. O Gross-Up mostra quanto um ativo tributado teria que render para empatar com eles."
+                      aria-label="Explicação da eficiência tributária"
+                    >?</button>
+                  </h2>
+                  <p id="tax-grossup-subtitle" class="viz-sub">Comparação equivalente a 15,0% de IR</p>
+                </div>
+              </header>
+
+              <div class="tax-composition-body">
+                <div id="tax-pie-wrap" class="tax-bar-wrap"></div>
+
+                <div class="tax-rows">
+                  <div class="tax-row">
+                    <div class="tax-row-left">
+                      <span class="tax-dot tax-dot-exempt" aria-hidden="true"></span>
+                      <div>
+                        <div class="tax-row-title">Isento de IR</div>
+                        <span id="tax-isento-detail" class="tax-detail">R$ 0,00 · 0 ativos</span>
+                      </div>
+                    </div>
+                    <strong id="tax-isento-pct" class="tax-pct is-positive">0,00%</strong>
+                  </div>
+
+                  <div class="tax-row">
+                    <div class="tax-row-left">
+                      <span class="tax-dot tax-dot-taxable" aria-hidden="true"></span>
+                      <div>
+                        <div class="tax-row-title">Sujeito a Imposto</div>
+                        <span id="tax-tributavel-detail" class="tax-detail">R$ 0,00 · 0 ativos</span>
+                      </div>
+                    </div>
+                    <strong id="tax-tributavel-pct" class="tax-pct">0,00%</strong>
+                  </div>
+                </div>
+              </div>
+
+              <footer class="tax-footer">
+                <span class="label-muted">Ganho Eq. Tributável</span>
+                <span id="tax-grossup-gain" class="mono is-positive">+0,00 p.p./mês</span>
+              </footer>
+            </article>
+          </section>
+
+          <!-- CONSOLIDADO ANALÍTICO (LADO A LADO) -->
+          <section id="consolidado" class="consolidation-grid" aria-label="Consolidados por instituição e classe">
+            <article class="panel" aria-label="Resumo consolidado por instituição">
+              <div class="panel-header">
+                <h2 class="panel-title">Consolidado por Banco</h2>
+                <span id="institutions-count" class="label-muted mono">0 bancos</span>
+              </div>
+
+              <div class="table-wrap">
+                <table class="data-table data-table-compact">
+                  <thead>
+                    <tr>
+                      <th>Banco</th>
+                      <th class="num">Ativos</th>
+                      <th class="num">Patrimônio</th>
+                      <th class="num">Peso %</th>
+                      <th class="num">Retorno %</th>
+                      <th class="num">Contrib.</th>
+                      <th class="num">% CDI</th>
+                    </tr>
+                  </thead>
+                  <tbody id="institutions-tbody"></tbody>
+                  <tfoot id="institutions-tfoot"></tfoot>
+                </table>
+              </div>
+            </article>
+
+            <article class="panel" aria-label="Resumo consolidado por classe de ativo">
+              <div class="panel-header">
+                <h2 class="panel-title">Consolidado por Classe de Ativo</h2>
+                <span id="classes-count" class="label-muted mono">0 classes</span>
+              </div>
+
+              <div class="table-wrap">
+                <table class="data-table data-table-compact">
+                  <thead>
+                    <tr>
+                      <th>Classe</th>
+                      <th class="num">Ativos</th>
+                      <th class="num">Patrimônio</th>
+                      <th class="num">Peso %</th>
+                      <th class="num">Retorno %</th>
+                      <th class="num">Contrib.</th>
+                      <th class="num">% CDI</th>
+                    </tr>
+                  </thead>
+                  <tbody id="classes-tbody"></tbody>
+                  <tfoot id="classes-tfoot"></tfoot>
+                </table>
+              </div>
+            </article>
+          </section>
+
+          <div id="resumo-footer-cta" class="view-bridge-bar no-print">
+            <span class="label-muted">Precisa ajustar valores, retornos ou lançar novos ativos deste mês?</span>
+            <button type="button" id="goto-lancamentos-btn" class="btn btn-sm">
+              Abrir Meus Ativos →
+            </button>
           </div>
         </div>
-      </div>
 
-      <!-- Raio-X Anual Inline -->
-      <div id="xray-annual-panel" class="xray-inline is-hidden no-print">
-        <div class="panel-header">
-          <span class="label-muted mono">Memória Anual: (Π(1 + r_m / 100) - 1) × 100</span>
-          <button type="button" id="xray-annual-close" class="btn btn-sm">Fechar</button>
+        <!-- ABA 2: MEUS ATIVOS (EDIÇÃO RÁPIDA DIRETO NA TABELA) -->
+        <div id="view-lancamentos" class="tab-view is-hidden" data-tab-view="lancamentos">
+          <section id="lancamentos" class="panel" aria-label="Lançamentos por instituição e fundo">
+            <div class="panel-header">
+              <div>
+                <h2 id="month-title" class="panel-title">Meus Ativos</h2>
+                <p class="panel-subtitle">
+                  Clique em <strong>Valor (R$)</strong> ou <strong>Retorno (%)</strong> para atualizar direto na tabela (Enter ou Tab avança) · <span id="month-count" class="mono">0 ativos</span>
+                </p>
+              </div>
+              <div class="table-toolbar no-print">
+                <div class="search-wrap">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <path d="m21 21-4.3-4.3"></path>
+                  </svg>
+                  <input id="search-ativos" type="search" class="search-input" placeholder="Buscar ativo ou banco..." aria-label="Buscar ativo ou instituição" />
+                </div>
+
+                <button type="button" id="sort-contrib-btn" class="btn btn-sm">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m3 16 4 4 4-4"></path>
+                    <path d="M7 20V4"></path>
+                    <path d="M11 4h10"></path>
+                    <path d="M11 8h7"></path>
+                    <path d="M11 12h4"></path>
+                  </svg>
+                  <span>Ordenar por Contribuição</span>
+                </button>
+
+                <button type="button" id="clone-prev-btn" class="btn btn-sm">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect width="14" height="14" x="8" y="8" rx="2"></rect>
+                    <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+                  </svg>
+                  <span>Copiar mês anterior</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Confirmação inline de sobrescrita ao copiar mês -->
+            <div id="clone-confirm-bar" class="inline-confirm is-hidden no-print">
+              <span id="clone-confirm-text">Este mês já possui lançamentos. Deseja substituir pelos do último mês preenchido?</span>
+              <div class="btn-group">
+                <button type="button" id="clone-confirm-yes" class="btn btn-primary btn-sm">Substituir</button>
+                <button type="button" id="clone-confirm-no" class="btn btn-sm">Cancelar</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Banco</th>
+                    <th>Fundo / Ativo</th>
+                    <th class="num">Valor (R$)</th>
+                    <th class="num">Peso (%)</th>
+                    <th class="num">Retorno (%)</th>
+                    <th class="num">Contribuição</th>
+                    <th class="num">% CDI</th>
+                    <th class="actions-col no-print"></th>
+                  </tr>
+                </thead>
+                <tbody id="entries-tbody"></tbody>
+                <tfoot id="entries-tfoot"></tfoot>
+              </table>
+            </div>
+          </section>
         </div>
-        <div id="xray-annual-body" class="xray-body mono"></div>
-      </div>
 
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Mês</th>
-              <th class="num">Patrimônio Total (R$)</th>
-              <th class="num">Retorno Consolidado (%)</th>
-              <th class="num">CDI (%)</th>
-              <th class="num">% CDI</th>
-              <th class="num">Retorno Real (IPCA)</th>
-            </tr>
-          </thead>
-          <tbody id="annual-tbody"></tbody>
-        </table>
+        <!-- ABA 3: HISTÓRICO ANUAL -->
+        <div id="view-anual" class="tab-view is-hidden" data-tab-view="anual">
+          <section id="annual-history" class="panel" aria-label="Histórico anual">
+            <div class="panel-header">
+              <div>
+                <h2 id="annual-title" class="panel-title">Histórico Anual Composto</h2>
+                <p class="panel-subtitle">
+                  Retorno acumulado mês a mês (juros sobre juros) · Clique em qualquer mês para abrir · <span id="annual-months-count" class="mono">0 meses com lançamentos</span>
+                </p>
+              </div>
+              <div class="annual-summary">
+                <div class="annual-metric annual-metric-interactive" id="kpi-annual-xray-toggle" tabindex="0" role="button" aria-expanded="false" aria-controls="xray-annual-panel">
+                  <span class="label-muted">Retorno Anual Acumulado</span>
+                  <div class="kpi-rate-row">
+                    <strong id="annual-rendimento-2" class="annual-value">0,00%</strong>
+                    <span id="annual-rendimento-4" class="kpi-exact">(0,0000%)</span>
+                    <span class="xray-pill no-print">Ver conta ↗</span>
+                  </div>
+                </div>
+                <div class="annual-metric">
+                  <span class="label-muted">vs. CDI Anual</span>
+                  <strong id="annual-pct-cdi" class="annual-value">—</strong>
+                </div>
+                <div class="annual-metric">
+                  <span class="label-muted">Retorno Real Anual</span>
+                  <strong id="annual-retorno-real" class="annual-value">0,00%</strong>
+                </div>
+              </div>
+            </div>
+
+            <!-- Auditoria Anual Inline -->
+            <div id="xray-annual-panel" class="xray-inline is-hidden no-print">
+              <div class="panel-header">
+                <span class="label-muted mono">Memória Anual: (Π(1 + r_m / 100) - 1) × 100</span>
+                <button type="button" id="xray-annual-close" class="btn btn-sm">Fechar</button>
+              </div>
+              <div id="xray-annual-body" class="xray-body mono"></div>
+            </div>
+
+            <!-- Curva Acumulada SVG (Carteira vs. CDI) -->
+            <div id="annual-curve-box" class="annual-curve-box">
+              <div id="annual-curve-legend" class="annual-curve-legend"></div>
+              <div id="annual-curve-svg-wrap" class="annual-curve-svg-wrap"></div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table data-table-compact">
+                <thead>
+                  <tr>
+                    <th>Mês</th>
+                    <th class="num">Patrimônio Total (R$)</th>
+                    <th class="num">Retorno do Mês (%)</th>
+                    <th class="num">CDI (%)</th>
+                    <th class="num">% CDI</th>
+                    <th class="num">Retorno Real (IPCA)</th>
+                  </tr>
+                </thead>
+                <tbody id="annual-tbody"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
       </div>
-    </section>
+    </main>
   </div>
+
+  <!-- DRAWER LATERAL SOB DEMANDA: NOVO / EDITAR ATIVO -->
+  <div id="entry-drawer-backdrop" class="drawer-backdrop is-hidden no-print" aria-hidden="true"></div>
+  <aside
+    id="entry-drawer"
+    class="entry-drawer-panel is-hidden no-print"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="entry-drawer-title"
+  >
+    <form id="entry-form" class="drawer-form" autocomplete="off">
+      <header class="drawer-header">
+        <div class="quick-entry-title-group">
+          <span class="quick-entry-icon" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12h14"></path>
+              <path d="M12 5v14"></path>
+            </svg>
+          </span>
+          <div>
+            <h2 id="entry-drawer-title" class="quick-entry-title">Novo Ativo</h2>
+            <span id="entry-drawer-period" class="label-muted">Janeiro 2026</span>
+          </div>
+        </div>
+        <button type="button" id="entry-drawer-close" class="icon-btn" aria-label="Fechar painel de ativo">×</button>
+      </header>
+
+      <div class="drawer-body">
+        <!-- 1. Banco -->
+        <label class="field-stack">
+          <span class="label-muted">1. Banco (Instituição)</span>
+          <input
+            id="entry-instituicao"
+            type="text"
+            list="instituicoes-datalist"
+            placeholder="Ex.: BTG, Itaú, Safra, XP"
+            required
+          />
+          <datalist id="instituicoes-datalist">
+            <option value="XP"></option>
+            <option value="BTG"></option>
+            <option value="Safra"></option>
+            <option value="Itaú"></option>
+            <option value="Bradesco"></option>
+            <option value="Caixa"></option>
+            <option value="Santander"></option>
+            <option value="Banco do Brasil"></option>
+            <option value="C6"></option>
+            <option value="Inter"></option>
+            <option value="NU"></option>
+          </datalist>
+        </label>
+
+        <div class="bank-chips-row" role="group" aria-label="Atalhos de bancos">
+          <button type="button" class="bank-chip" data-bank-chip="BTG">BTG</button>
+          <button type="button" class="bank-chip" data-bank-chip="Itaú">Itaú</button>
+          <button type="button" class="bank-chip" data-bank-chip="Safra">Safra</button>
+          <button type="button" class="bank-chip" data-bank-chip="XP">XP</button>
+          <button type="button" class="bank-chip" data-bank-chip="Santander">Santander</button>
+        </div>
+
+        <!-- 2. Nome do Ativo + Auto-detecção -->
+        <label class="field-stack">
+          <span class="field-label-row">
+            <span class="label-muted">2. Nome do Ativo / Fundo</span>
+            <span id="entry-autodetect-badge" class="autodetect-badge is-hidden"></span>
+          </span>
+          <input
+            id="entry-fundo"
+            type="text"
+            placeholder="Ex.: LCI Itaú 94% CDI ou Kinea Chronos"
+            required
+          />
+        </label>
+
+        <!-- 3. Classe de Ativo -->
+        <label class="field-stack">
+          <span class="label-muted">3. Classe de Ativo</span>
+          <input
+            id="entry-classe"
+            type="text"
+            list="classes-datalist"
+            placeholder="Ex.: Pós fixado, Inflação, Multimercado"
+            required
+          />
+          <datalist id="classes-datalist">
+            <option value="Pós fixado"></option>
+            <option value="Pré-Fixado"></option>
+            <option value="Inflação"></option>
+            <option value="Multimercado"></option>
+            <option value="RV Local"></option>
+            <option value="Alternativos/Hedge"></option>
+            <option value="Caixa"></option>
+          </datalist>
+        </label>
+
+        <!-- 4 & 5. Valor + Retorno -->
+        <div class="finance-input-box">
+          <div class="quick-entry-row-2">
+            <label class="field-stack">
+              <span class="label-muted">4. Valor (R$)</span>
+              <div class="affix-field">
+                <span class="affix-prefix" aria-hidden="true">R$</span>
+                <input id="entry-valor" type="text" inputmode="decimal" placeholder="1.120.000,00" required />
+              </div>
+            </label>
+
+            <label class="field-stack">
+              <span class="label-muted">5. Retorno no Mês (%)</span>
+              <div class="affix-field">
+                <input id="entry-retorno" type="text" inputmode="decimal" placeholder="1,42" required />
+                <span class="affix-suffix" aria-hidden="true">%</span>
+              </div>
+            </label>
+          </div>
+
+          <div id="entry-live-preview" class="live-preview-strip" aria-live="polite">
+            <span class="live-preview-item">Peso est. <strong id="preview-peso">—</strong></span>
+            <span class="live-preview-item">vs. CDI <strong id="preview-cdi">—</strong></span>
+            <span class="live-preview-item"><span id="preview-extra-label">Contrib.</span> <strong id="preview-extra">—</strong></span>
+          </div>
+        </div>
+
+        <!-- Seção Colapsável: Detalhes Opcionais -->
+        <div class="optional-details-wrap">
+          <button
+            type="button"
+            id="entry-details-toggle"
+            class="details-toggle-btn"
+            aria-expanded="false"
+            aria-controls="entry-optional-details"
+          >
+            <span id="entry-details-toggle-label">+ Mais detalhes (Tributação, Tipo, Vencimento)</span>
+            <span id="entry-details-summary" class="details-summary-pill">Tributado</span>
+          </button>
+
+          <div id="entry-optional-details" class="optional-details-body is-hidden">
+            <div class="field-stack">
+              <span class="label-muted">Tributação</span>
+              <div class="tax-segmented" role="group" aria-label="Tributação do ativo">
+                <button type="button" class="tax-seg-btn is-active" data-tax-val="Tributado">Tributado</button>
+                <button type="button" class="tax-seg-btn" data-tax-val="Isento">Isento</button>
+                <button type="button" class="tax-seg-btn" data-tax-val="VGBL">VGBL</button>
+                <button type="button" class="tax-seg-btn" data-tax-val="PGBL">PGBL</button>
+              </div>
+              <select id="entry-tributacao" class="sr-only" aria-label="Tributação">
+                <option value="Tributado">Tributado</option>
+                <option value="Isento">Isento (LCI/LCA/CRI/CRA)</option>
+                <option value="VGBL">VGBL</option>
+                <option value="PGBL">PGBL</option>
+              </select>
+            </div>
+
+            <label class="field-stack">
+              <span class="label-muted">Tipo de Ativo (opcional)</span>
+              <input
+                id="entry-tipo-ativo"
+                type="text"
+                list="tipos-ativo-datalist"
+                placeholder="Ex.: Renda Fixa, Fundos, Previdência"
+              />
+              <datalist id="tipos-ativo-datalist">
+                <option value="Fundos"></option>
+                <option value="Renda Fixa (Emissão Bancária, Crédito Privado, TPF)"></option>
+                <option value="Renda Variável"></option>
+                <option value="Alternativos (FIIs, Estruturadas, COE, Cripto)"></option>
+                <option value="Previdência"></option>
+                <option value="Offshore"></option>
+              </datalist>
+            </label>
+
+            <!-- Campos extras condicionais para Renda Fixa -->
+            <div id="entry-rf-extra-fields" class="rf-extra-box is-hidden">
+              <div class="rf-extra-header">
+                <span class="rf-extra-badge">Renda Fixa</span>
+                <span class="label-muted">Detalhes do título</span>
+              </div>
+              <div class="quick-entry-row-2">
+                <label class="field-stack">
+                  <span class="label-muted">Data de Vencimento</span>
+                  <input
+                    id="entry-rf-vencimento"
+                    type="date"
+                    class="date-input mono"
+                    aria-label="Data de vencimento do ativo de Renda Fixa"
+                  />
+                </label>
+
+                <label class="field-stack">
+                  <span class="label-muted">Taxa de Administração</span>
+                  <div class="affix-field affix-field-compact">
+                    <input
+                      id="entry-rf-taxa-admin"
+                      type="text"
+                      inputmode="decimal"
+                      placeholder="0,00"
+                      aria-label="Taxa de administração anual (%)"
+                    />
+                    <span class="affix-suffix" aria-hidden="true">% a.a.</span>
+                  </div>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p id="form-error" class="form-error is-hidden no-print" role="alert"></p>
+      </div>
+
+      <footer class="drawer-footer">
+        <label class="keep-adding-label" for="entry-keep-adding">
+          <input id="entry-keep-adding" type="checkbox" checked />
+          <span>Salvar e adicionar próximo</span>
+        </label>
+
+        <div class="btn-group">
+          <button type="button" id="entry-cancel-btn" class="btn">Limpar</button>
+          <button type="submit" id="entry-submit-btn" class="btn btn-cobalt">Salvar Ativo</button>
+        </div>
+      </footer>
+    </form>
+  </aside>
 
   <!-- Relatório Executivo A4 (2 Páginas — Private Banking / Impressão PDF) -->
   <article id="executive-print-report" class="print-only" aria-label="Relatório Executivo A4 para Impressão"></article>

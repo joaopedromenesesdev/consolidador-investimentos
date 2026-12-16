@@ -8,7 +8,6 @@ import {
   calcularAlphaCdi,
   calcularGrossUp,
   detectarAlertasConcentracao,
-  simularImpactoTaxaAdmin,
   calcularComposicaoTributaria,
   isAtivoIsento
 } from '../src/domain/calculator.js';
@@ -184,7 +183,7 @@ test('@spec:AC-014 @principle:P-003 Gross-Up de ativos isentos e memória de cá
   assert.ok(Math.abs(anual.memoriaCalculo.fatorAcumulado - 1.0302) < 1e-9);
 });
 
-test('@spec:AC-017 @principle:P-003 Alertas de concentração por banco e simulador de impacto de taxa de administração em Previdência (5 e 10 anos)', () => {
+test('@spec:AC-017 @principle:P-003 Alertas de concentração por banco sinalizam excesso acima do limite configurável', () => {
   const mes = consolidarMes([
     { instituicao: 'BTG', fundo: 'BTG DI', valor: 4_000_000, retornoPct: 1.0 },
     { instituicao: 'Safra', fundo: 'Safra Prev', valor: 3_000_000, retornoPct: 1.0 },
@@ -196,34 +195,6 @@ test('@spec:AC-017 @principle:P-003 Alertas de concentração por banco e simula
   assert.equal(alertas[0].instituicao, 'BTG');
   assert.equal(alertas[0].pesoCarteiraPct, 40);
   assert.equal(alertas[0].excessoPct, 5);
-
-  const sim = simularImpactoTaxaAdmin({
-    valorBase: 1_000_000,
-    retornoBrutoAnualPct: 10,
-    taxaAtualPct: 2.0,
-    taxaNovaPct: 0.5,
-    horizontes: [5, 10]
-  });
-
-  assert.equal(sim.projecoes.length, 2);
-  assert.equal(sim.projecoes[0].anos, 5);
-  assert.equal(sim.projecoes[1].anos, 10);
-  assert.ok(sim.projecoes[0].economia > 0);
-  assert.ok(sim.projecoes[1].economia > sim.projecoes[0].economia);
-  assert.equal(
-    sim.projecoes[1].economiaCents,
-    sim.projecoes[1].saldoNovoCents - sim.projecoes[1].saldoAtualCents
-  );
-
-  // Casos extremos: valor zero e taxas iguais sem NaN
-  const simZero = simularImpactoTaxaAdmin({
-    valorBase: 0,
-    retornoBrutoAnualPct: 10,
-    taxaAtualPct: 2.0,
-    taxaNovaPct: 0.5
-  });
-  assert.equal(simZero.projecoes[0].economia, 0);
-  assert.ok(Number.isFinite(simZero.projecoes[0].saldoNovo));
 });
 
 test('@principle:P-003 Composição tributária calcula % e R$ Isento vs. Sujeito a Imposto em centavos/BigInt por tributação ou tipo de ativo', () => {

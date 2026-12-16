@@ -1,11 +1,11 @@
 {
   "feature": "evolucao-glass-box-benchmarks",
-  "timestamp": "2026-12-15T02:20:57.496Z",
-  "gitRev": "561f8ae",
+  "timestamp": "2026-12-16T12:29:11.181Z",
+  "gitRev": "996d7b6",
   "command": "node --test --test-reporter=tap tests/**/*.test.js",
   "reporter": "tap",
   "exitCode": 0,
-  "testsParsed": 33,
+  "testsParsed": 25,
   "results": {
     "AC-009": {
       "status": "pass",
@@ -39,29 +39,29 @@
     },
     "AC-015": {
       "status": "pass",
-      "testName": "@spec:AC-015 Clonar lançamentos do último mês preenchido em 1 clique sem sobrescrever sem confirmação",
+      "testName": "@spec:AC-015 Copiar lançamentos do último mês preenchido em 1 clique sem sobrescrever sem confirmação",
       "method": "tap"
     },
     "AC-016": {
       "status": "pass",
-      "testName": "@spec:AC-016 Importador puro CSV/TSV, validação de linhas, backup JSON portátil e exportação CSV pt-BR",
+      "testName": "@spec:AC-016 Backup JSON portátil com preservação integral de clientes, ativos e benchmarks",
       "method": "tap"
     },
     "AC-017": {
       "status": "pass",
-      "testName": "@spec:AC-017 @principle:P-003 Alertas de concentração por banco e simulador de impacto de taxa de administração em Previdência (5 e 10 anos)",
+      "testName": "@spec:AC-017 @principle:P-003 Alertas de concentração por banco sinalizam excesso acima do limite configurável",
       "method": "tap"
     },
     "AC-018": {
       "status": "pass",
-      "testName": "@spec:AC-018 Interface contém consolidado por classe, benchmarks, Raio-X inline, produtividade, alertas, simulador e @media print",
+      "testName": "@spec:AC-018 Interface 100% manual com abas, drawer sob demanda, popover de índices, guia inicial e ausência de importação",
       "method": "tap"
     }
   },
   "principles": {
     "P-003": {
       "status": "pass",
-      "testName": "@principle:P-003 Consolidação ponta a ponta dos 5 relatórios bancários + leitura real via PDF.js local"
+      "testName": "@spec:AC-010 @principle:P-003 Consolidado por Classe de Ativo calcula patrimônio, pesos (100%), retorno ponderado e separa movimentação líquida"
     }
   }
 }

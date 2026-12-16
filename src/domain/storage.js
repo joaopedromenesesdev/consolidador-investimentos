@@ -3,7 +3,15 @@ import {
   normalizeAssetClass,
   normalizeAssetType
 } from './calculator.js';
-import { normalizeInstitutionKey } from './bank-profiles.js';
+
+function normalizeInstitutionKey(value) {
+  return String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ');
+}
 
 export const DEFAULT_STORAGE_KEY = 'consolidador_investimento_state_v1';
 
@@ -53,8 +61,9 @@ export const SAMPLE_PORTFOLIO_ENTRIES = Object.freeze([
     tipoAtivo: 'Renda Fixa (Emissão Bancária, Crédito Privado, TPF)',
     tributacao: 'Tributado',
     regimeIrPrevidencia: null,
-    taxaAdminPct: 0,
+    taxaAdminPct: 0.2,
     liquidez: 'D+0',
+    dataVencimento: '2029-03-01',
     movimentacaoLiquida: 50_000,
     valor: 2_500_000,
     retornoPct: 1.05
@@ -79,8 +88,9 @@ export const SAMPLE_PORTFOLIO_ENTRIES = Object.freeze([
     tipoAtivo: 'Renda Fixa (Emissão Bancária, Crédito Privado, TPF)',
     tributacao: 'Isento',
     regimeIrPrevidencia: null,
-    taxaAdminPct: 0,
+    taxaAdminPct: 0.35,
     liquidez: 'Venc. 2028',
+    dataVencimento: '2028-08-15',
     movimentacaoLiquida: 0,
     valor: 1_500_000,
     retornoPct: 1.02
@@ -118,8 +128,9 @@ export const SAMPLE_PORTFOLIO_ENTRIES = Object.freeze([
     tipoAtivo: 'Renda Fixa (Emissão Bancária, Crédito Privado, TPF)',
     tributacao: 'Isento',
     regimeIrPrevidencia: null,
-    taxaAdminPct: 0,
+    taxaAdminPct: 0.45,
     liquidez: 'D+1',
+    dataVencimento: '2027-11-20',
     movimentacaoLiquida: 0,
     valor: 800_000,
     retornoPct: 0.95
@@ -184,6 +195,7 @@ function normalizeEntry(raw) {
       : null;
 
   const liquidez = String(raw.liquidez ?? '').trim();
+  const dataVencimento = String(raw.dataVencimento ?? '').trim();
   const movimentacaoLiquida =
     raw.movimentacaoLiquida !== null &&
     raw.movimentacaoLiquida !== undefined &&
@@ -202,6 +214,7 @@ function normalizeEntry(raw) {
     regimeIrPrevidencia,
     taxaAdminPct,
     liquidez,
+    dataVencimento,
     movimentacaoLiquida,
     valor,
     retornoPct
@@ -343,6 +356,10 @@ export function createPortfolioStore(storageAdapter, storageKey = DEFAULT_STORAG
       state.config = normalizeConfig({ ...state.config, ...partial });
       persist();
       return clone(state.config);
+    },
+
+    hasStoredBenchmark(year, month) {
+      return Boolean(state.benchmarks?.[String(year)]?.[String(month)]);
     },
 
     getBenchmark(year, month) {
@@ -727,15 +744,9 @@ export function createPortfolioStore(storageAdapter, storageKey = DEFAULT_STORAG
       return true;
     },
 
-    clonePreviousMonth(targetYear, targetMonth, { overwrite = false } = {}) {
+    findPreviousFilledMonth(targetYear, targetMonth) {
       const client = findClient(state.activeClientId);
-      if (!client) {
-        return { cloned: false, reason: 'NO_ACTIVE_CLIENT' };
-      }
-      const targetEntries = this.getEntries(client.id, targetYear, targetMonth);
-      if (targetEntries.length > 0 && !overwrite) {
-        return { cloned: false, reason: 'TARGET_NOT_EMPTY' };
-      }
+      if (!client) return null;
 
       const candidates = [];
       for (const [yKey, monthsObj] of Object.entries(client.years || {})) {
@@ -746,17 +757,31 @@ export function createPortfolioStore(storageAdapter, storageKey = DEFAULT_STORAG
           if (!Number.isInteger(mNum) || !Array.isArray(list) || list.length === 0) continue;
           const isBefore = yNum < targetYear || (yNum === targetYear && mNum < targetMonth);
           if (isBefore) {
-            candidates.push({ year: yNum, month: mNum, list });
+            candidates.push({ year: yNum, month: mNum, count: list.length });
           }
         }
       }
+      if (candidates.length === 0) return null;
+      candidates.sort((a, b) => (a.year !== b.year ? b.year - a.year : b.month - a.month));
+      return candidates[0];
+    },
 
-      if (candidates.length === 0) {
-        return { cloned: false, reason: 'NO_PREVIOUS_MONTH' };
+    clonePreviousMonth(targetYear, targetMonth, { overwrite = false } = {}) {
+      const client = findClient(state.activeClientId);
+      if (!client) {
+        return { cloned: false, reason: 'NO_ACTIVE_CLIENT' };
+      }
+      const targetEntries = this.getEntries(client.id, targetYear, targetMonth);
+      if (targetEntries.length > 0 && !overwrite) {
+        return { cloned: false, reason: 'TARGET_NOT_EMPTY' };
       }
 
-      candidates.sort((a, b) => (a.year !== b.year ? b.year - a.year : b.month - a.month));
-      const latest = candidates[0];
+      const prevInfo = this.findPreviousFilledMonth(targetYear, targetMonth);
+      if (!prevInfo) {
+        return { cloned: false, reason: 'NO_PREVIOUS_MONTH' };
+      }
+      const sourceList = ensureMonthBucket(client, prevInfo.year, prevInfo.month);
+      const latest = { year: prevInfo.year, month: prevInfo.month, list: sourceList };
 
       const yKey = String(targetYear);
       const mKey = String(targetMonth);
@@ -839,5 +864,112 @@ export function createPortfolioStore(storageAdapter, storageKey = DEFAULT_STORAG
       persist();
       return clone(sampleClient);
     }
+  };
+}
+
+export const BCB_SGS_SERIES = Object.freeze({
+  CDI_MENSAL: 4391,
+  IPCA_MENSAL: 433
+});
+
+export const BCB_SGS_BASE_URL = 'https://api.bcb.gov.br/dados/serie';
+
+export function buildBcbYearUrl(seriesCode, year) {
+  const code = Number(seriesCode);
+  const y = Number(year);
+  if (!Number.isInteger(code) || code <= 0) {
+    throw new Error('Código de série BCB inválido.');
+  }
+  if (!Number.isInteger(y) || y < 1994 || y > 2100) {
+    throw new Error('Ano inválido para consulta ao Banco Central.');
+  }
+  return `${BCB_SGS_BASE_URL}/bcdata.sgs.${code}/dados?formato=json&dataInicial=01/01/${y}&dataFinal=31/12/${y}`;
+}
+
+export function parseBcbSeriesByMonth(records, expectedYear = null) {
+  const byMonth = {};
+  if (!Array.isArray(records)) {
+    return byMonth;
+  }
+
+  for (const row of records) {
+    if (!row || typeof row !== 'object') continue;
+    const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(row.data ?? '').trim());
+    if (!match) continue;
+
+    const month = Number(match[2]);
+    const year = Number(match[3]);
+    if (month < 1 || month > 12) continue;
+    if (expectedYear !== null && year !== Number(expectedYear)) continue;
+
+    const rawVal = String(row.valor ?? '').trim().replace(',', '.');
+    const val = Number(rawVal);
+    if (!Number.isFinite(val)) continue;
+
+    byMonth[month] = val;
+  }
+
+  return byMonth;
+}
+
+async function fetchBcbSeriesYear(seriesCode, year, fetchImpl) {
+  const candidates = [
+    buildBcbYearUrl(seriesCode, year),
+    buildBcbYearUrl(seriesCode, year).replace(`dataFinal=31/12/${year}`, `dataFinal=30/12/${year}`)
+  ];
+
+  let lastStatus = 'NETWORK';
+  for (const url of candidates) {
+    const response = await fetchImpl(url, {
+      headers: { Accept: 'application/json' }
+    });
+    if (!response || !response.ok) {
+      lastStatus = response ? response.status : 'NETWORK';
+      continue;
+    }
+    const text = typeof response.text === 'function' ? await response.text() : null;
+    if (text !== null) {
+      if (!text.trim()) {
+        lastStatus = 'EMPTY';
+        continue;
+      }
+      return parseBcbSeriesByMonth(JSON.parse(text), year);
+    }
+    const json = await response.json();
+    return parseBcbSeriesByMonth(json, year);
+  }
+
+  throw new Error(`Falha HTTP ${lastStatus} ao consultar série BCB ${seriesCode}.`);
+}
+
+export async function fetchBcbYearBenchmarks(year, fetchImpl) {
+  const y = Number(year);
+  if (typeof fetchImpl !== 'function') {
+    throw new Error('Adaptador fetch não fornecido para consulta ao Banco Central.');
+  }
+
+  const [cdiRes, ipcaRes] = await Promise.allSettled([
+    fetchBcbSeriesYear(BCB_SGS_SERIES.CDI_MENSAL, y, fetchImpl),
+    fetchBcbSeriesYear(BCB_SGS_SERIES.IPCA_MENSAL, y, fetchImpl)
+  ]);
+
+  const errors = [];
+  const cdiByMonth = cdiRes.status === 'fulfilled' ? cdiRes.value : {};
+  const ipcaByMonth = ipcaRes.status === 'fulfilled' ? ipcaRes.value : {};
+
+  if (cdiRes.status === 'rejected') {
+    errors.push(cdiRes.reason?.message || 'Erro ao buscar CDI no BCB.');
+  }
+  if (ipcaRes.status === 'rejected') {
+    errors.push(ipcaRes.reason?.message || 'Erro ao buscar IPCA no BCB.');
+  }
+
+  return {
+    year: y,
+    cdiByMonth,
+    ipcaByMonth,
+    ok: errors.length < 2,
+    partial: errors.length === 1,
+    errors
   };
 }

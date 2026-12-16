@@ -352,6 +352,7 @@ export function consolidarMes(lancamentos = [], options = {}) {
         ? Number(entry.taxaAdminPct)
         : null;
     const liquidez = String(entry?.liquidez ?? '').trim();
+    const dataVencimento = String(entry?.dataVencimento ?? '').trim();
 
     patrimonioTotalCents += valorCents;
     movimentacaoLiquidaTotalCents += movCents;
@@ -366,6 +367,7 @@ export function consolidarMes(lancamentos = [], options = {}) {
       regimeIrPrevidencia,
       taxaAdminPct,
       liquidez,
+      dataVencimento,
       valorCents,
       movCents,
       retornoPct,
@@ -400,6 +402,7 @@ export function consolidarMes(lancamentos = [], options = {}) {
       regimeIrPrevidencia: p.regimeIrPrevidencia,
       taxaAdminPct: p.taxaAdminPct,
       liquidez: p.liquidez,
+      dataVencimento: p.dataVencimento,
       movimentacaoLiquida: fromCents(p.movCents),
       valor: fromCents(p.valorCents),
       valorCents: p.valorCents,
@@ -605,49 +608,4 @@ export function detectarAlertasConcentracao(instituicoes = [], limitePct = 35) {
         excessoPct: Number(excessoScaled) / PCT_SCALE
       };
     });
-}
-
-export function simularImpactoTaxaAdmin({
-  valorBase = 0,
-  retornoBrutoAnualPct = 10,
-  taxaAtualPct = 2.0,
-  taxaNovaPct = 0.5,
-  horizontes = [5, 10]
-} = {}) {
-  const baseCents = Math.max(0, toCents(valorBase));
-  const bruto = Number.isFinite(Number(retornoBrutoAnualPct)) ? Number(retornoBrutoAnualPct) : 0;
-  const atual = Number.isFinite(Number(taxaAtualPct)) ? Math.max(0, Number(taxaAtualPct)) : 0;
-  const nova = Number.isFinite(Number(taxaNovaPct)) ? Math.max(0, Number(taxaNovaPct)) : 0;
-
-  const fatorAtualAnual = (1 + bruto / 100) * (1 - atual / 100);
-  const fatorNovoAnual = (1 + bruto / 100) * (1 - nova / 100);
-  const baseReais = fromCents(baseCents);
-
-  const projecoes = (Array.isArray(horizontes) ? horizontes : [5, 10]).map((anosRaw) => {
-    const anos = Math.max(1, Math.round(Number(anosRaw) || 1));
-    const saldoAtualCents =
-      baseCents > 0 ? toCents(baseReais * Math.pow(fatorAtualAnual, anos)) : 0;
-    const saldoNovoCents =
-      baseCents > 0 ? toCents(baseReais * Math.pow(fatorNovoAnual, anos)) : 0;
-    const economiaCents = saldoNovoCents - saldoAtualCents;
-
-    return {
-      anos,
-      saldoAtualCents,
-      saldoNovoCents,
-      economiaCents,
-      saldoAtual: fromCents(saldoAtualCents),
-      saldoNovo: fromCents(saldoNovoCents),
-      economia: fromCents(economiaCents)
-    };
-  });
-
-  return {
-    valorBase: baseReais,
-    retornoBrutoAnualPct: bruto,
-    taxaAtualPct: atual,
-    taxaNovaPct: nova,
-    diferencaTaxaPct: Number(toPctScaledBig(atual) - toPctScaledBig(nova)) / PCT_SCALE,
-    projecoes
-  };
 }
