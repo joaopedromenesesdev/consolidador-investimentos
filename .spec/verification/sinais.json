@@ -23,28 +23,28 @@
       "codigo": "VERIFY_OBSOLETO",
       "feature": "consolidacao-mensal-anual",
       "ref": "—",
-      "ocorrencias": 5,
+      "ocorrencias": 6,
       "primeiraVez": "2026-12-09T13:54:07.205Z",
-      "ultimaVez": "2026-12-16T12:29:00.261Z",
-      "gitRev": "996d7b6"
+      "ultimaVez": "2026-12-22T07:00:03.983Z",
+      "gitRev": "d706a61"
     },
     "VERIFY_OBSOLETO::evolucao-glass-box-benchmarks::—": {
       "codigo": "VERIFY_OBSOLETO",
       "feature": "evolucao-glass-box-benchmarks",
       "ref": "—",
-      "ocorrencias": 4,
+      "ocorrencias": 5,
       "primeiraVez": "2026-12-09T13:54:07.207Z",
-      "ultimaVez": "2026-12-16T12:29:00.262Z",
-      "gitRev": "996d7b6"
+      "ultimaVez": "2026-12-22T07:00:03.983Z",
+      "gitRev": "d706a61"
     },
     "VERIFY_OBSOLETO::relatorio-executivo-pdf::—": {
       "codigo": "VERIFY_OBSOLETO",
       "feature": "relatorio-executivo-pdf",
       "ref": "—",
-      "ocorrencias": 5,
+      "ocorrencias": 6,
       "primeiraVez": "2026-12-09T13:54:07.207Z",
-      "ultimaVez": "2026-12-16T12:29:00.262Z",
-      "gitRev": "996d7b6"
+      "ultimaVez": "2026-12-22T07:00:03.983Z",
+      "gitRev": "d706a61"
     },
     "ARQUIVO_ORFAO::—::src/domain/bank-profiles.js": {
       "codigo": "ARQUIVO_ORFAO",

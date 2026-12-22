@@ -822,16 +822,79 @@ export function renderTaxSegmentedBarSvg(tributacaoResumo = {}) {
 
 const MONTH_ABBR_SHORT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 
-export function renderAnnualCurveSvg(anual = {}, selectedMonth = 1) {
+export function renderAnnualCurveSvg(anual = {}, selectedMonth = 1, { mode = 'desktop' } = {}) {
   const meses = Array.isArray(anual?.meses) ? anual.meses : [];
   const active = meses.filter((m) => m.temLancamentos);
 
+  const layout =
+    mode === 'mobile'
+      ? {
+          vbW: 400,
+          vbH: 176,
+          left: 18,
+          right: 382,
+          top: 18,
+          bottom: 138,
+          labelY: 162,
+          fontSize: 12.5,
+          dotSelR: 5,
+          dotR: 3.6,
+          lastCdiR: 3.8,
+          lastPortR: 4.8,
+          strokePort: 2.5,
+          strokeCdi: 1.8
+        }
+      : mode === 'tablet'
+        ? {
+            vbW: 700,
+            vbH: 172,
+            left: 22,
+            right: 678,
+            top: 16,
+            bottom: 136,
+            labelY: 160,
+            fontSize: 12.5,
+            dotSelR: 4.8,
+            dotR: 3.4,
+            lastCdiR: 3.5,
+            lastPortR: 4.5,
+            strokePort: 2.35,
+            strokeCdi: 1.7
+          }
+        : {
+            vbW: 1000,
+            vbH: 160,
+            left: 26,
+            right: 974,
+            top: 16,
+            bottom: 128,
+            labelY: 150,
+            fontSize: 11,
+            dotSelR: 4.5,
+            dotR: 3,
+            lastCdiR: 3.2,
+            lastPortR: 4.2,
+            strokePort: 2.25,
+            strokeCdi: 1.6
+          };
+
+  const { vbW, vbH, left, right, top, bottom, labelY, fontSize } = layout;
+
   if (active.length === 0) {
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 160" role="img" aria-label="Sem dados anuais">
-      <line x1="20" y1="126" x2="980" y2="126" stroke="#2A2A27" stroke-width="1" />
-      <line x1="20" y1="84" x2="980" y2="84" stroke="#2A2A27" stroke-width="1" />
-      <line x1="20" y1="42" x2="980" y2="42" stroke="#2A2A27" stroke-width="1" />
-      <text x="500" y="88" text-anchor="middle" font-size="12" fill="#A8A69E" font-family="Inter, sans-serif">Adicione lançamentos ou carregue a carteira demo para visualizar a curva acumulada.</text>
+    const midY = Math.round((top + bottom) / 2);
+    const emptyText =
+      mode === 'mobile'
+        ? `<text x="${vbW / 2}" y="${midY - 6}" text-anchor="middle" font-size="12.5" fill="#A8A69E" font-family="Inter, sans-serif">
+            <tspan x="${vbW / 2}" dy="0">Adicione lançamentos ou carregue a demo</tspan>
+            <tspan x="${vbW / 2}" dy="18">para visualizar a curva acumulada.</tspan>
+          </text>`
+        : `<text x="${vbW / 2}" y="${midY + 4}" text-anchor="middle" font-size="12" fill="#A8A69E" font-family="Inter, sans-serif">Adicione lançamentos ou carregue a carteira demo para visualizar a curva acumulada.</text>`;
+
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vbW} ${vbH}" role="img" aria-label="Sem dados anuais">
+      <line x1="${left}" y1="${bottom}" x2="${right}" y2="${bottom}" stroke="#2A2A27" stroke-width="1" />
+      <line x1="${left}" y1="${Math.round(top + (bottom - top) * 0.5)}" x2="${right}" y2="${Math.round(top + (bottom - top) * 0.5)}" stroke="#2A2A27" stroke-width="1" />
+      <line x1="${left}" y1="${top}" x2="${right}" y2="${top}" stroke="#2A2A27" stroke-width="1" />
+      ${emptyText}
     </svg>`;
   }
 
@@ -860,10 +923,6 @@ export function renderAnnualCurveSvg(anual = {}, selectedMonth = 1) {
   const padMax = maxVal + span * 0.15;
   const domainSpan = Math.max(0.5, padMax - padMin);
 
-  const left = 26;
-  const right = 974;
-  const top = 16;
-  const bottom = 128;
   const height = bottom - top;
 
   const toX = (mes) => left + ((mes - 1) / 11) * (right - left);
@@ -879,7 +938,8 @@ export function renderAnnualCurveSvg(anual = {}, selectedMonth = 1) {
 
   if (portCoords.length === 1) {
     const p0 = portCoords[0];
-    const startX = Math.max(left, p0.x - 42);
+    const stepX = Math.max(24, (right - left) / 11);
+    const startX = Math.max(left, p0.x - stepX);
     portPath = `M ${startX.toFixed(1)} ${zeroY.toFixed(1)} L ${p0.x.toFixed(1)} ${p0.y.toFixed(1)}`;
     areaPath = `${portPath} L ${p0.x.toFixed(1)} ${bottom} L ${startX.toFixed(1)} ${bottom} Z`;
     const c0 = cdiCoords[0];
@@ -897,30 +957,33 @@ export function renderAnnualCurveSvg(anual = {}, selectedMonth = 1) {
     const mes = idx + 1;
     const isSel = mes === selectedMonth;
     const x = toX(mes);
-    return `<text x="${x.toFixed(1)}" y="150" text-anchor="middle" font-size="11" font-weight="${isSel ? '600' : '400'}" fill="${isSel ? '#F5F4F0' : '#A8A69E'}" font-family="Inter, sans-serif">${lbl}</text>`;
+    return `<text x="${x.toFixed(1)}" y="${labelY}" text-anchor="middle" font-size="${fontSize}" font-weight="${isSel ? '600' : '400'}" fill="${isSel ? '#F5F4F0' : '#A8A69E'}" font-family="Inter, sans-serif">${lbl}</text>`;
   }).join('\n    ');
 
   const dotsMarkup = portCoords
-    .map((p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${p.mes === selectedMonth ? '4.5' : '3'}" fill="#22A872" stroke="#161615" stroke-width="1.5" />`)
+    .map((p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${p.mes === selectedMonth ? layout.dotSelR : layout.dotR}" fill="#22A872" stroke="#161615" stroke-width="1.5" />`)
     .join('\n    ');
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 160" role="img" aria-label="Curva de retorno acumulado Carteira vs CDI">
+  const gridY1 = Math.round(top + height * 0.33);
+  const gridY2 = Math.round(top + height * 0.67);
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vbW} ${vbH}" role="img" aria-label="Curva de retorno acumulado Carteira vs CDI">
     <defs>
       <linearGradient id="areaCarteiraGrad" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="#22A872" stop-opacity="0.24" />
         <stop offset="100%" stop-color="#22A872" stop-opacity="0" />
       </linearGradient>
     </defs>
-    <line x1="${left}" y1="128" x2="${right}" y2="128" stroke="#2A2A27" stroke-width="1" />
-    <line x1="${left}" y1="90" x2="${right}" y2="90" stroke="#2A2A27" stroke-width="1" />
-    <line x1="${left}" y1="52" x2="${right}" y2="52" stroke="#2A2A27" stroke-width="1" />
-    <line x1="${left}" y1="16" x2="${right}" y2="16" stroke="#2A2A27" stroke-width="1" />
+    <line x1="${left}" y1="${bottom}" x2="${right}" y2="${bottom}" stroke="#2A2A27" stroke-width="1" />
+    <line x1="${left}" y1="${gridY2}" x2="${right}" y2="${gridY2}" stroke="#2A2A27" stroke-width="1" />
+    <line x1="${left}" y1="${gridY1}" x2="${right}" y2="${gridY1}" stroke="#2A2A27" stroke-width="1" />
+    <line x1="${left}" y1="${top}" x2="${right}" y2="${top}" stroke="#2A2A27" stroke-width="1" />
     <path d="${areaPath}" fill="url(#areaCarteiraGrad)" />
-    <path d="${cdiPath}" fill="none" stroke="#D6D5CE" stroke-width="1.6" stroke-dasharray="5 4" />
-    <path d="${portPath}" fill="none" stroke="#22A872" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="${cdiPath}" fill="none" stroke="#D6D5CE" stroke-width="${layout.strokeCdi}" stroke-dasharray="5 4" />
+    <path d="${portPath}" fill="none" stroke="#22A872" stroke-width="${layout.strokePort}" stroke-linecap="round" stroke-linejoin="round" />
     ${dotsMarkup}
-    <circle cx="${lastCdi.x.toFixed(1)}" cy="${lastCdi.y.toFixed(1)}" r="3.2" fill="#D6D5CE" />
-    <circle cx="${lastPort.x.toFixed(1)}" cy="${lastPort.y.toFixed(1)}" r="4.2" fill="#22A872" />
+    <circle cx="${lastCdi.x.toFixed(1)}" cy="${lastCdi.y.toFixed(1)}" r="${layout.lastCdiR}" fill="#D6D5CE" />
+    <circle cx="${lastPort.x.toFixed(1)}" cy="${lastPort.y.toFixed(1)}" r="${layout.lastPortR}" fill="#22A872" />
     ${xLabels}
   </svg>`;
 }

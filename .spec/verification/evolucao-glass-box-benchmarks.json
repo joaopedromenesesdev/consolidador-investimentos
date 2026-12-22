@@ -1,11 +1,11 @@
 {
   "feature": "evolucao-glass-box-benchmarks",
-  "timestamp": "2026-12-16T12:29:11.181Z",
-  "gitRev": "996d7b6",
+  "timestamp": "2026-12-22T07:13:47.762Z",
+  "gitRev": "d706a61",
   "command": "node --test --test-reporter=tap tests/**/*.test.js",
   "reporter": "tap",
   "exitCode": 0,
-  "testsParsed": 25,
+  "testsParsed": 26,
   "results": {
     "AC-009": {
       "status": "pass",

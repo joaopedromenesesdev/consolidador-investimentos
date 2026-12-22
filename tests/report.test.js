@@ -10,6 +10,7 @@ import {
   renderDonutSvg,
   renderBarsVsCdiSvg,
   renderTaxPieSvg,
+  renderAnnualCurveSvg,
   renderExecutiveReportHtml
 } from '../src/domain/report.js';
 
@@ -157,3 +158,41 @@ test('@spec:AC-022 Regras CSS @page A4, print-color-adjust exact, nowrap/tabular
   assert.match(css, /#0f172a/i);
   assert.match(css, /#f8fafc/i);
 });
+
+test('Responsividade tablet e celular: renderAnnualCurveSvg adaptativo, sidebar backdrop, bottom-nav e cards móveis', () => {
+  const yearBench = { 1: { cdiPct: 1.05, ipcaPct: 0.42 }, 2: { cdiPct: 0.98, ipcaPct: 0.35 } };
+  const anual = consolidarAno(
+    { 1: SAMPLE_PORTFOLIO_ENTRIES, 2: SAMPLE_PORTFOLIO_ENTRIES },
+    yearBench
+  );
+
+  const svgDesktop = renderAnnualCurveSvg(anual, 1);
+  const svgTablet = renderAnnualCurveSvg(anual, 1, { mode: 'tablet' });
+  const svgMobile = renderAnnualCurveSvg(anual, 1, { mode: 'mobile' });
+  const svgEmptyMobile = renderAnnualCurveSvg({ meses: [] }, 1, { mode: 'mobile' });
+
+  assert.match(svgDesktop, /viewBox="0 0 1000 160"/);
+  assert.match(svgTablet, /viewBox="0 0 700 172"/);
+  assert.match(svgMobile, /viewBox="0 0 400 176"/);
+  assert.match(svgEmptyMobile, /viewBox="0 0 400 176"/);
+  assert.match(svgEmptyMobile, /<tspan/);
+
+  const html = fs.readFileSync(path.resolve('index.html'), 'utf8');
+  const css = fs.readFileSync(path.resolve('src/styles.css'), 'utf8');
+
+  assert.match(html, /viewport-fit=cover/);
+  assert.match(html, /id="sidebar-backdrop"/);
+  assert.match(html, /id="sidebar-close-btn"/);
+  assert.match(html, /id="benchmarks-backdrop"/);
+  assert.match(html, /id="mobile-bottom-nav"/);
+  assert.match(html, /id="entries-cards-list"/);
+  assert.match(html, /id="touch-tooltip"/);
+  assert.match(html, /data-sign-target="entry-retorno"/);
+
+  assert.match(css, /\.btn\.mobile-menu-btn\s*\{\s*display:\s*none;/);
+  assert.match(css, /@media \(max-width:\s*1024px\)/);
+  assert.match(css, /@media \(max-width:\s*640px\)/);
+  assert.match(css, /env\(safe-area-inset-bottom\)/);
+  assert.match(css, /font-size:\s*16px\s*!important/);
+});
+

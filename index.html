@@ -2,7 +2,8 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0C0C0B" />
   <title>Consolidador — Wealth &amp; Glass-Box</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -14,7 +15,10 @@
 </head>
 <body>
   <div class="app-shell no-print">
-    <!-- 1. SIDEBAR FIXA 244px -->
+    <!-- Backdrop da Sidebar Off-Canvas (Tablet & Celular) -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop is-hidden no-print" aria-hidden="true"></div>
+
+    <!-- 1. SIDEBAR FIXA 244px (Off-canvas <= 1024px) -->
     <aside id="app-sidebar" class="sidebar no-print" aria-label="Menu lateral">
       <div class="sidebar-top">
         <!-- Brand Mark -->
@@ -26,10 +30,11 @@
               <path d="M2 12l10 5 10-5"></path>
             </svg>
           </div>
-          <div>
+          <div class="brand-text">
             <p class="brand-title">CONSOLIDADOR</p>
             <p class="brand-sub">Wealth &amp; Glass-Box</p>
           </div>
+          <button type="button" id="sidebar-close-btn" class="icon-btn sidebar-close-btn" aria-label="Fechar menu">×</button>
         </div>
 
         <!-- Card de Cliente Ativo -->
@@ -139,7 +144,14 @@
       <!-- 2. TOP BAR SIMPLIFICADA -->
       <header class="top-bar no-print">
         <div class="top-bar-left">
-          <button type="button" id="mobile-menu-btn" class="btn btn-sm mobile-menu-btn" aria-label="Abrir menu">
+          <button
+            type="button"
+            id="mobile-menu-btn"
+            class="btn btn-sm mobile-menu-btn"
+            aria-label="Abrir menu"
+            aria-expanded="false"
+            aria-controls="app-sidebar"
+          >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <line x1="3" x2="21" y1="6" y2="6"></line>
               <line x1="3" x2="21" y1="12" y2="12"></line>
@@ -193,12 +205,14 @@
               title="Ajustar CDI, IPCA e alíquota de IR para comparação"
             >
               <span id="benchmarks-trigger-label" class="mono">CDI 1,05% · IPCA 0,42%</span>
+              <span id="benchmarks-trigger-short" class="mono benchmarks-trigger-short" aria-hidden="true">CDI 1,05%</span>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path>
                 <circle cx="12" cy="12" r="3"></circle>
               </svg>
             </button>
 
+            <div id="benchmarks-backdrop" class="benchmarks-backdrop is-hidden no-print" aria-hidden="true"></div>
             <section id="benchmarks-popover" class="benchmarks-popover is-hidden" role="dialog" aria-label="Índices do mês e parâmetros">
               <div class="popover-head">
                 <div>
@@ -211,11 +225,17 @@
               <div class="popover-fields">
                 <label class="field-stack" for="benchmark-cdi">
                   <span class="label-muted">CDI do mês (%)</span>
-                  <input id="benchmark-cdi" type="text" inputmode="decimal" class="param-input param-input-full" />
+                  <div class="sign-input-group">
+                    <button type="button" class="sign-toggle-btn" data-sign-target="benchmark-cdi" aria-label="Alternar sinal do CDI">±</button>
+                    <input id="benchmark-cdi" type="text" inputmode="decimal" class="param-input param-input-full" />
+                  </div>
                 </label>
                 <label class="field-stack" for="benchmark-ipca">
                   <span class="label-muted">IPCA do mês (%)</span>
-                  <input id="benchmark-ipca" type="text" inputmode="decimal" class="param-input param-input-full" />
+                  <div class="sign-input-group">
+                    <button type="button" class="sign-toggle-btn" data-sign-target="benchmark-ipca" aria-label="Alternar sinal do IPCA">±</button>
+                    <input id="benchmark-ipca" type="text" inputmode="decimal" class="param-input param-input-full" />
+                  </div>
                 </label>
               </div>
 
@@ -579,7 +599,9 @@
               <div>
                 <h2 id="month-title" class="panel-title">Meus Ativos</h2>
                 <p class="panel-subtitle">
-                  Clique em <strong>Valor (R$)</strong> ou <strong>Retorno (%)</strong> para atualizar direto na tabela (Enter ou Tab avança) · <span id="month-count" class="mono">0 ativos</span>
+                  <span class="desktop-only-inline">Clique em <strong>Valor (R$)</strong> ou <strong>Retorno (%)</strong> para atualizar direto na tabela (Enter ou Tab avança)</span>
+                  <span class="mobile-only-inline">Toque em <strong>Valor</strong> ou <strong>Retorno</strong> no card para editar rapidamente</span>
+                  · <span id="month-count" class="mono">0 ativos</span>
                 </p>
               </div>
               <div class="table-toolbar no-print">
@@ -621,7 +643,7 @@
               </div>
             </div>
 
-            <div class="table-wrap">
+            <div class="table-wrap entries-table-wrap">
               <table class="data-table">
                 <thead>
                   <tr>
@@ -639,6 +661,9 @@
                 <tfoot id="entries-tfoot"></tfoot>
               </table>
             </div>
+
+            <!-- Lista de cards empilhados para celular (<= 640px) -->
+            <div id="entries-cards-list" class="entries-cards-list no-print" aria-label="Lista de ativos do mês"></div>
           </section>
         </div>
 
@@ -706,6 +731,50 @@
         </div>
       </div>
     </main>
+
+    <!-- NAVEGAÇÃO INFERIOR PARA CELULAR (<= 640px) -->
+    <nav id="mobile-bottom-nav" class="bottom-nav no-print" aria-label="Navegação inferior" role="tablist">
+      <button type="button" class="bottom-nav-item is-active" data-view="resumo" role="tab" aria-selected="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect width="7" height="9" x="3" y="3" rx="1"></rect>
+          <rect width="7" height="5" x="14" y="3" rx="1"></rect>
+          <rect width="7" height="9" x="14" y="12" rx="1"></rect>
+          <rect width="7" height="5" x="3" y="16" rx="1"></rect>
+        </svg>
+        <span>Resumo</span>
+      </button>
+
+      <button type="button" class="bottom-nav-item" data-view="lancamentos" role="tab" aria-selected="false">
+        <span class="bottom-nav-icon-wrap">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 3v18h18"></path>
+            <path d="m19 9-5 5-4-4-3 3"></path>
+          </svg>
+          <span id="bottom-nav-assets-badge" class="bottom-nav-badge mono">0</span>
+        </span>
+        <span>Ativos</span>
+      </button>
+
+      <button type="button" class="bottom-nav-item" data-view="anual" role="tab" aria-selected="false">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect width="18" height="18" x="3" y="4" rx="2"></rect>
+          <path d="M16 2v4"></path>
+          <path d="M8 2v4"></path>
+          <path d="M3 10h18"></path>
+        </svg>
+        <span>Anual</span>
+      </button>
+
+      <button type="button" id="bottom-nav-new-btn" class="bottom-nav-item bottom-nav-cta" aria-label="Lançar novo ativo">
+        <span class="bottom-nav-cta-pill" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12h14"></path>
+            <path d="M12 5v14"></path>
+          </svg>
+        </span>
+        <span>Novo</span>
+      </button>
+    </nav>
   </div>
 
   <!-- DRAWER LATERAL SOB DEMANDA: NOVO / EDITAR ATIVO -->
@@ -803,6 +872,14 @@
           </datalist>
         </label>
 
+        <div class="bank-chips-row class-chips-row" role="group" aria-label="Atalhos de classes">
+          <button type="button" class="bank-chip class-chip" data-class-chip="Pós fixado">Pós fixado</button>
+          <button type="button" class="bank-chip class-chip" data-class-chip="Inflação">Inflação</button>
+          <button type="button" class="bank-chip class-chip" data-class-chip="Multimercado">Multimercado</button>
+          <button type="button" class="bank-chip class-chip" data-class-chip="RV Local">RV Local</button>
+          <button type="button" class="bank-chip class-chip" data-class-chip="Caixa">Caixa</button>
+        </div>
+
         <!-- 4 & 5. Valor + Retorno -->
         <div class="finance-input-box">
           <div class="quick-entry-row-2">
@@ -817,6 +894,13 @@
             <label class="field-stack">
               <span class="label-muted">5. Retorno no Mês (%)</span>
               <div class="affix-field">
+                <button
+                  type="button"
+                  class="sign-toggle-btn affix-sign-btn"
+                  data-sign-target="entry-retorno"
+                  title="Alternar sinal positivo/negativo"
+                  aria-label="Alternar sinal do retorno"
+                >±</button>
                 <input id="entry-retorno" type="text" inputmode="decimal" placeholder="1,42" required />
                 <span class="affix-suffix" aria-hidden="true">%</span>
               </div>
@@ -922,13 +1006,16 @@
           <span>Salvar e adicionar próximo</span>
         </label>
 
-        <div class="btn-group">
+        <div class="btn-group drawer-footer-actions">
           <button type="button" id="entry-cancel-btn" class="btn">Limpar</button>
           <button type="submit" id="entry-submit-btn" class="btn btn-cobalt">Salvar Ativo</button>
         </div>
       </footer>
     </form>
   </aside>
+
+  <!-- Tooltip acessível por toque/clique para botões ? -->
+  <div id="touch-tooltip" class="touch-tooltip is-hidden no-print" role="tooltip"></div>
 
   <!-- Relatório Executivo A4 (2 Páginas — Private Banking / Impressão PDF) -->
   <article id="executive-print-report" class="print-only" aria-label="Relatório Executivo A4 para Impressão"></article>
